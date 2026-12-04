@@ -305,6 +305,8 @@
     closeHoldingBtn: document.getElementById('closeHoldingBtn'),
     holdingForm: document.getElementById('holdingForm'),
     holdingTitle: document.getElementById('holdingTitle'),
+    detailSubtitle: document.getElementById('detailSubtitle'),
+    detailOverview: document.getElementById('detailOverview'),
     holdingSymbol: document.getElementById('holdingSymbol'),
     holdingShares: document.getElementById('holdingShares'),
     holdingCost: document.getElementById('holdingCost'),
@@ -698,7 +700,7 @@
           : `昨收 ${formatNumber(q.prevClose, 0)}`;
 
         return `
-          <article class="hero-card">
+          <article class="hero-card" data-open-detail="${escapeHtml(symbol)}" style="cursor:pointer;">
             <div class="hero-top-line">
               <div class="hero-title-group">
                 <span class="symbol-title">${title}</span>
@@ -749,7 +751,7 @@
       if (twdPrice) metaParts.push(`≈NT$${formatNumber(twdPrice, 0)}`);
 
       return `
-        <article class="hero-card">
+        <article class="hero-card" data-open-detail="${escapeHtml(symbol)}" style="cursor:pointer;">
           <div class="hero-top-line">
             <div class="hero-title-group">
               <span class="symbol-title">${escapeHtml(title)}</span>
@@ -899,6 +901,9 @@
     updateMarketStatusPills();
     renderHeroCards();
     renderWatchlist();
+    if (!el.holdingModal.hidden && el.holdingSymbol.value) {
+      renderDetailOverview(el.holdingSymbol.value);
+    }
   }
 
   function isUsRegularHoursNow() {
@@ -950,6 +955,12 @@
     if (!payload || !payload.quotes) return;
     for (const [sym, incoming] of Object.entries(payload.quotes)) {
       const existing = state.quotes[sym];
+      // 保留既有 52 週高低點與分時序列，避免證交所批次更新時洗掉 GitHub 基準資料
+      const preserved = existing ? {
+        high52: incoming.high52 ?? existing.high52 ?? null,
+        low52: incoming.low52 ?? existing.low52 ?? null,
+        series: (Array.isArray(incoming.series) && incoming.series.length > 0) ? incoming.series : (existing.series || [])
+      } : {};
       // 若 WebSocket 剛收到比輪詢更新的逐筆成交價，保留最新價並合併基本欄位與時間序列
       if (
         existing &&
@@ -963,6 +974,7 @@
         const chgPct = prev > 0 ? (chg / prev) * 100 : 0;
         state.quotes[sym] = {
           ...incoming,
+          ...preserved,
           price: existing.price,
           prevClose: prev,
           change: chg,
@@ -971,7 +983,7 @@
           wsLive: true
         };
       } else {
-        state.quotes[sym] = incoming;
+        state.quotes[sym] = { ...incoming, ...preserved };
       }
     }
 
@@ -1214,6 +1226,9 @@
                 el.lastUpdate.textContent = `資料時間 ${formatTime(state.meta.generatedAt)}`;
                 renderHeroCards();
                 renderWatchlist();
+                if (!el.holdingModal.hidden && el.holdingSymbol.value) {
+                  renderDetailOverview(el.holdingSymbol.value);
+                }
               }, 250);
             }
           }
@@ -1268,12 +1283,131 @@
     el.gasUrlField.hidden = el.providerSelect.value !== 'gas';
   }
 
+  function formatVolume(vol, isFutures = false) {
+    if (vol == null || Number.isNaN(Number(vol))) return '--';
+    const n = Number(vol);
+    if (isFutures) return `${formatNumber(n, 0)} 口`;
+    if (n >= 1e8) return `${(n / 1e8).toFixed(2)} 億`;
+    if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+    if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+    return formatNumber(n, 0);
+  }
+
+  function buildDetailChartSvg(series, prevClose, isUp) {
+    if (!Array.isArray(series) || series.length < 2) return '';
+    const values = series
+      .map((p) => (Array.isArray(p) ? p[1] : p))
+      .filter((v) => typeof v === 'number' && !Number.isNaN(v));
+    if (values.length < 2) return '';
+
+    const allVals = prevClose ? [...values, prevClose] : values;
+    const min = Math.min(...allVals);
+    const max = Math.max(...allVals);
+    const span = max - min || 1;
+    const w = 320;
+    const h = 62;
+    const toY = (v) => h - ((v - min) / span) * (h - 8) - 4;
+
+    const coords = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${toY(v).toFixed(1)}`);
+    const stroke = isUp === null ? '#94a3b8' : isUp ? 'var(--up)' : 'var(--down)';
+    const refY = prevClose ? toY(prevClose).toFixed(1) : null;
+
+    return `
+      <div class="detail-chart-box">
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          ${refY ? `<line x1="0" y1="${refY}" x2="${w}" y2="${refY}" stroke="#64748b" stroke-width="1" stroke-dasharray="4 3" opacity="0.65" />` : ''}
+          <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}" />
+        </svg>
+      </div>
+    `;
+  }
+
+  function renderDetailOverview(symbol) {
+    const q = state.quotes[symbol];
+    const est = computeEstimatedQuote(symbol);
+    const cfg = PROXY_MAP[symbol];
+    const isTxf = symbol === 'TXF-AH';
+    const market = detectMarket(symbol);
+    const listItem = state.lists.flatMap((l) => l.items).find((i) => i.symbol === symbol);
+
+    el.holdingTitle.textContent = displaySymbol(symbol);
+    const subParts = [listItem?.name || q?.name || symbol];
+    if (q?.exchange) subParts.push(q.exchange);
+    if (q?.currency && !isPointsQuote(symbol, q.currency)) subParts.push(q.currency);
+    el.detailSubtitle.textContent = subParts.join(' · ');
+
+    if (!q || q.price == null) {
+      el.detailOverview.innerHTML = '<div class="empty-state" style="padding:12px;">尚無此標的報價資料</div>';
+      return;
+    }
+
+    const price = est ? est.displayPrice : q.price;
+    const change = est ? est.displayChange : q.change;
+    const changePct = est ? est.displayChangePct : q.changePct;
+    const dClass = dirClass(changePct);
+    const digits = isTxf ? 0 : (est?.isEstimated && price < 100 ? 3 : 2);
+    const ccy = q.currency || (market === 'TW' ? 'TWD' : 'USD');
+    const twdPrice = state.settings.showTwd && !isPointsQuote(symbol, ccy) ? convertToTwd(price, ccy) : null;
+
+    const chartSeries = q.series && q.series.length > 2
+      ? q.series
+      : (cfg ? (state.quotes[cfg.primaryProxy]?.series || []) : []);
+    const chartHtml = buildDetailChartSvg(chartSeries, q.prevClose, dClass === 'flat' ? null : dClass === 'up');
+
+    let range52Html = '';
+    if (q.high52 != null && q.low52 != null && q.high52 > q.low52) {
+      const pctPos = Math.max(0, Math.min(100, ((price - q.low52) / (q.high52 - q.low52)) * 100));
+      const fromHigh = ((price - q.high52) / q.high52) * 100;
+      range52Html = `
+        <div class="range52-box">
+          <div class="range52-head">
+            <span>52 週區間（低 → 高）</span>
+            <span>距 52 週高點 ${formatSigned(fromHigh, 2, '%')}</span>
+          </div>
+          <div class="range52-track">
+            <div class="range52-dot" style="left:${pctPos.toFixed(1)}%"></div>
+          </div>
+          <div class="range52-ends">
+            <span>${formatNumber(q.low52, 2)}</span>
+            <span>${formatNumber(q.high52, 2)}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    el.detailOverview.innerHTML = `
+      <div class="detail-price-box">
+        <div>
+          <div class="detail-big-price">${formatNumber(price, digits)}</div>
+          ${twdPrice ? `<div class="subtitle">約合台幣 NT$ ${formatNumber(twdPrice, 0)}</div>` : ''}
+        </div>
+        <span class="change-pill ${dClass}" style="font-size:0.86rem;padding:4px 10px;">
+          ${formatSigned(change, isTxf ? 0 : 2)} (${formatSigned(changePct, 2, '%')})
+        </span>
+      </div>
+      ${chartHtml}
+      <div class="detail-stats">
+        <div class="stat-cell"><span class="stat-label">今高</span><span class="stat-val">${formatNumber(q.high, isTxf ? 0 : 2)}</span></div>
+        <div class="stat-cell"><span class="stat-label">今低</span><span class="stat-val">${formatNumber(q.low, isTxf ? 0 : 2)}</span></div>
+        <div class="stat-cell"><span class="stat-label">昨收</span><span class="stat-val">${formatNumber(q.prevClose, isTxf ? 0 : 2)}</span></div>
+        <div class="stat-cell"><span class="stat-label">成交量</span><span class="stat-val">${formatVolume(q.volume, isTxf)}</span></div>
+        ${est?.isEstimated ? `
+          <div class="stat-cell"><span class="stat-label">LSE 官方價</span><span class="stat-val">${formatNumber(q.price, 2)}</span></div>
+          <div class="stat-cell"><span class="stat-label">連動 ${escapeHtml(est.proxySymbol || '')}</span><span class="stat-val">${formatNumber(est.proxyPrice, 2)}</span></div>
+        ` : ''}
+      </div>
+      ${range52Html}
+    `;
+  }
+
   function openHoldingModal(symbol) {
     const current = state.holdings[symbol] || { shares: '', investedTwd: '' };
-    el.holdingTitle.textContent = `${displaySymbol(symbol)} 持股試算`;
     el.holdingSymbol.value = symbol;
     el.holdingShares.value = current.shares || '';
     el.holdingCost.value = current.investedTwd || '';
+    const inActiveList = getActiveList().items.some((w) => w.symbol === symbol);
+    el.removeFromListBtn.hidden = !inActiveList;
+    renderDetailOverview(symbol);
     el.holdingModal.hidden = false;
   }
 
@@ -1289,24 +1423,30 @@
 
     el.heroGrid.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-hero-action]');
-      if (!btn) return;
-      const { heroAction, symbol } = btn.dataset;
-      const idx = state.heroSymbols.indexOf(symbol);
-      if (idx < 0) return;
+      if (btn) {
+        const { heroAction, symbol } = btn.dataset;
+        const idx = state.heroSymbols.indexOf(symbol);
+        if (idx < 0) return;
 
-      if (heroAction === 'remove') {
-        if (state.heroSymbols.length <= 1) {
-          showToast('核心看板至少須保留 1 檔標的');
-          return;
+        if (heroAction === 'remove') {
+          if (state.heroSymbols.length <= 1) {
+            showToast('核心看板至少須保留 1 檔標的');
+            return;
+          }
+          state.heroSymbols.splice(idx, 1);
+        } else if (heroAction === 'up' && idx > 0) {
+          [state.heroSymbols[idx - 1], state.heroSymbols[idx]] = [state.heroSymbols[idx], state.heroSymbols[idx - 1]];
+        } else if (heroAction === 'down' && idx < state.heroSymbols.length - 1) {
+          [state.heroSymbols[idx + 1], state.heroSymbols[idx]] = [state.heroSymbols[idx], state.heroSymbols[idx + 1]];
         }
-        state.heroSymbols.splice(idx, 1);
-      } else if (heroAction === 'up' && idx > 0) {
-        [state.heroSymbols[idx - 1], state.heroSymbols[idx]] = [state.heroSymbols[idx], state.heroSymbols[idx - 1]];
-      } else if (heroAction === 'down' && idx < state.heroSymbols.length - 1) {
-        [state.heroSymbols[idx + 1], state.heroSymbols[idx]] = [state.heroSymbols[idx], state.heroSymbols[idx + 1]];
+        saveJSON(STORAGE_KEYS.heroSymbols, state.heroSymbols);
+        renderAll();
+        return;
       }
-      saveJSON(STORAGE_KEYS.heroSymbols, state.heroSymbols);
-      renderAll();
+      if (!state.editMode) {
+        const card = e.target.closest('[data-open-detail]');
+        if (card) openHoldingModal(card.dataset.openDetail);
+      }
     });
 
     el.settingsBtn.addEventListener('click', () => {

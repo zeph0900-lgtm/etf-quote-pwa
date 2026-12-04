@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=24" />
+  <link rel="stylesheet" href="./styles.css?v=25" />
 </head>
 <body class="scheme-us theme-dark">
   <header class="topbar">
@@ -112,7 +112,7 @@
   <div class="modal-backdrop" id="settingsModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-header">
-        <h2 id="settingsTitle">報價與顯示設定 · v24</h2>
+        <h2 id="settingsTitle">報價與顯示設定 · v25</h2>
         <button class="icon-btn square" id="closeSettingsBtn" type="button" aria-label="關閉">✕</button>
       </div>
       <form class="modal-body" id="settingsForm">
@@ -242,24 +242,34 @@
     </div>
   </div>
 
-  <!-- 持股試算面板 -->
+  <!-- 個股看盤詳情與持股面板 -->
   <div class="modal-backdrop" id="holdingModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="holdingTitle">
       <div class="modal-header">
-        <h2 id="holdingTitle">持股試算</h2>
+        <div>
+          <h2 id="holdingTitle">個股詳情</h2>
+          <p class="subtitle" id="detailSubtitle">--</p>
+        </div>
         <button class="icon-btn square" id="closeHoldingBtn" type="button" aria-label="關閉">✕</button>
       </div>
       <form class="modal-body" id="holdingForm">
         <input type="hidden" id="holdingSymbol" />
-        <div class="field">
-          <label for="holdingShares">持有股數</label>
-          <input type="number" id="holdingShares" step="any" min="0" placeholder="例如 10 或 12.5" />
+
+        <div class="detail-overview" id="detailOverview"></div>
+
+        <div class="detail-divider"></div>
+
+        <div class="detail-holding-grid">
+          <div class="field">
+            <label for="holdingShares">持有股數</label>
+            <input type="number" id="holdingShares" step="any" min="0" placeholder="例如 10" />
+          </div>
+          <div class="field">
+            <label for="holdingCost">總投入金額（台幣）</label>
+            <input type="number" id="holdingCost" step="any" min="0" placeholder="例如 200000" />
+          </div>
         </div>
-        <div class="field">
-          <label for="holdingCost">總投入金額（台幣 NT$）</label>
-          <input type="number" id="holdingCost" step="any" min="0" placeholder="例如 200000" />
-        </div>
-        <p class="hint">持股資料只保存在你手機本機，不會上傳網路。</p>
+
         <div class="modal-actions modal-actions-split">
           <button class="danger-btn" id="removeFromListBtn" type="button">從清單移除</button>
           <div class="row-actions">
@@ -273,6 +283,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=24"></script>
+  <script src="./app.js?v=25"></script>
 </body>
 </html>

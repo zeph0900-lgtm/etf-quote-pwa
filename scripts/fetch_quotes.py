@@ -135,6 +135,11 @@ def fetch_symbol(symbol: str) -> dict | None:
         "prevClose": round(prev_close, 4),
         "change": round(change, 4),
         "changePct": round(change_pct, 4),
+        "high": round(float(meta["regularMarketDayHigh"]), 4) if meta.get("regularMarketDayHigh") is not None else None,
+        "low": round(float(meta["regularMarketDayLow"]), 4) if meta.get("regularMarketDayLow") is not None else None,
+        "high52": round(float(meta["fiftyTwoWeekHigh"]), 4) if meta.get("fiftyTwoWeekHigh") is not None else None,
+        "low52": round(float(meta["fiftyTwoWeekLow"]), 4) if meta.get("fiftyTwoWeekLow") is not None else None,
+        "volume": int(meta["regularMarketVolume"]) if meta.get("regularMarketVolume") is not None else None,
         "timestamp": int(ts) if ts else int(time.time()),
         "series": series,
     }

@@ -121,6 +121,11 @@ function doGet(e) {
         prevClose: Number(prevClose.toFixed(4)),
         change: Number(change.toFixed(4)),
         changePct: Number(changePct.toFixed(4)),
+        high: meta.regularMarketDayHigh != null ? Number(Number(meta.regularMarketDayHigh).toFixed(4)) : null,
+        low: meta.regularMarketDayLow != null ? Number(Number(meta.regularMarketDayLow).toFixed(4)) : null,
+        high52: meta.fiftyTwoWeekHigh != null ? Number(Number(meta.fiftyTwoWeekHigh).toFixed(4)) : null,
+        low52: meta.fiftyTwoWeekLow != null ? Number(Number(meta.fiftyTwoWeekLow).toFixed(4)) : null,
+        volume: meta.regularMarketVolume != null ? Number(meta.regularMarketVolume) : null,
         timestamp: ts || Math.floor(Date.now() / 1000),
         series: series
       };
@@ -202,6 +207,10 @@ function fetchTwseBatch_(twSymbols) {
         var chgPct = prev ? (chg / prev) * 100 : 0;
         var tsMs = Number(row.tlong);
 
+        var highP = parseFloat(row.h);
+        var lowP = parseFloat(row.l);
+        var vol = parseFloat(row.v);
+
         out.quotes[origSym] = {
           symbol: origSym,
           name: row.n || origSym,
@@ -212,6 +221,9 @@ function fetchTwseBatch_(twSymbols) {
           prevClose: Number(prev.toFixed(2)),
           change: Number(chg.toFixed(2)),
           changePct: Number(chgPct.toFixed(2)),
+          high: !isNaN(highP) ? Number(highP.toFixed(2)) : null,
+          low: !isNaN(lowP) ? Number(lowP.toFixed(2)) : null,
+          volume: !isNaN(vol) ? Math.round(vol) : null,
           timestamp: tsMs ? Math.floor(tsMs / 1000) : Math.floor(Date.now() / 1000),
           series: []
         };
