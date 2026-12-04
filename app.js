@@ -1042,7 +1042,7 @@
     const perCall = estimateCallsPerPoll();
     const intervalMs = Number(el.intervalSelect.value || state.settings.intervalMs || 0);
 
-    el.quotaText.textContent = `${used.toLocaleString('en-US')} / ${GAS_DAILY_LIMIT.toLocaleString('en-US')} (${pct.toFixed(1)}%)`;
+    el.quotaText.textContent = `${used.toLocaleString('en-US')} / ${GAS_DAILY_LIMIT.toLocaleString('en-US')} · ${pct.toFixed(1)}%`;
     el.quotaFill.style.width = `${pct.toFixed(1)}%`;
     el.quotaFill.classList.toggle('warn', pct >= 70 && pct < 90);
     el.quotaFill.classList.toggle('danger', pct >= 90);
@@ -1052,12 +1052,12 @@
       const callsPerHour = (3600000 / intervalMs) * perCall;
       const hoursLeft = remaining / callsPerHour;
       el.quotaEstimate.textContent = hoursLeft >= 24
-        ? `目前每次約耗 ${perCall} 次 · 本日額度充裕（全天候用不完）`
-        : `目前每次約耗 ${perCall} 次 · 剩餘約可連續盯盤 ${hoursLeft.toFixed(1)} 小時（鎖屏不扣）`;
+        ? `每次刷新耗 ${perCall} 次 · 本日額度充裕`
+        : `每次刷新耗 ${perCall} 次 · 約可連續看盤 ${hoursLeft.toFixed(1)} 小時`;
     } else if (perCall === 0) {
-      el.quotaEstimate.textContent = '目前由 GitHub＋Finnhub 運作中（0 消耗 Google 額度）';
+      el.quotaEstimate.textContent = '目前由 GitHub 與即時推播運作 · 0 消耗';
     } else {
-      el.quotaEstimate.textContent = `目前每次約耗 ${perCall} 次 · 手動刷新模式`;
+      el.quotaEstimate.textContent = `每次刷新耗 ${perCall} 次 · 手動刷新模式`;
     }
   }
 
