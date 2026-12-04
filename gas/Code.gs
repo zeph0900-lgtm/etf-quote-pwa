@@ -16,25 +16,29 @@ function doGet(e) {
   var symbols = rawSymbols
     .split(',')
     .map(function (s) { return s.trim().toUpperCase(); })
-    .filter(function (s, idx, arr) { return s && arr.indexOf(s) === idx; })
-    .slice(0, 50);
+    .filter(function (s, idx, arr) { return s && arr.indexOf(s) === idx; });
 
   var needTxfNight = symbols.indexOf('TXF-AH') !== -1;
   var yahooSymbols = symbols.filter(function (s) { return s !== 'TXF-AH'; });
 
-  var requests = yahooSymbols.map(function (sym) {
-    return {
-      url: 'https://query1.finance.yahoo.com/v8/finance/chart/' +
-        encodeURIComponent(sym) +
-        '?interval=5m&range=1d&includePrePost=true',
-      muteHttpExceptions: true,
-      headers: {
-        'User-Agent': 'Mozilla/5.0'
-      }
-    };
-  });
-
-  var responses = requests.length ? UrlFetchApp.fetchAll(requests) : [];
+  // 每批 30 檔並行抓取，不設總數上限且避免 Yahoo 併發限流
+  var responses = [];
+  var batchSize = 30;
+  for (var start = 0; start < yahooSymbols.length; start += batchSize) {
+    var batchSyms = yahooSymbols.slice(start, start + batchSize);
+    var batchReqs = batchSyms.map(function (sym) {
+      return {
+        url: 'https://query1.finance.yahoo.com/v8/finance/chart/' +
+          encodeURIComponent(sym) +
+          '?interval=5m&range=1d&includePrePost=true',
+        muteHttpExceptions: true,
+        headers: {
+          'User-Agent': 'Mozilla/5.0'
+        }
+      };
+    });
+    responses = responses.concat(UrlFetchApp.fetchAll(batchReqs));
+  }
   var quotes = {};
 
   for (var i = 0; i < responses.length; i++) {

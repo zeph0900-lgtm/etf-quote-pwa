@@ -789,12 +789,11 @@
   }
 
   function collectRequestedSymbols() {
-    const allListSymbols = state.lists.flatMap((l) => l.items.map((w) => w.symbol));
+    const activeItems = getActiveList().items.map((w) => w.symbol);
     const set = new Set([
       ...state.heroSymbols,
-      ...allListSymbols,
-      'SPY', 'QQQM', 'QQQ', 'ES=F', 'NQ=F',
-      'TXF-AH', '^TWII',
+      ...activeItems,
+      'SPY', 'QQQM', 'ES=F', 'NQ=F',
       'TWD=X', 'EURUSD=X', 'GBPUSD=X'
     ]);
     return Array.from(set);
@@ -1080,6 +1079,9 @@
       state.activeListId = pill.dataset.listId;
       saveLists();
       renderWatchlist();
+      if (state.settings.provider === 'gas') {
+        refreshQuotes(false);
+      }
     });
 
     el.manageListsBtn.addEventListener('click', () => {
