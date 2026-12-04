@@ -813,12 +813,16 @@
 
       let holdingLine = '';
       if (holding && holding.shares > 0 && price != null) {
-        const mv = price * holding.shares;
-        const pnl = holding.cost > 0 ? mv - holding.cost * holding.shares : null;
+        const unitTwd = ccy === 'TWD' ? price : convertToTwd(price, ccy);
+        const mvTwd = unitTwd != null ? unitTwd * holding.shares : null;
+        const investedTwd = Number(holding.investedTwd || 0);
+        const pnlTwd = mvTwd != null && investedTwd > 0 ? mvTwd - investedTwd : null;
+        const pnlPct = pnlTwd != null && investedTwd > 0 ? (pnlTwd / investedTwd) * 100 : null;
+        const pnlColor = pnlTwd == null ? '' : pnlTwd > 0 ? 'color:var(--up);font-weight:700;' : pnlTwd < 0 ? 'color:var(--down);font-weight:700;' : '';
         holdingLine = `
           <div class="quote-holding-line">
-            <span>持股 ${holding.shares} 股 · 市值 ${ccySym}${formatNumber(mv)}</span>
-            ${pnl !== null ? `<span>損益 ${formatSigned(pnl)}</span>` : ''}
+            <span>持股 ${holding.shares} 股${mvTwd != null ? ` · 市值 NT$${formatNumber(mvTwd, 0)}` : ''}</span>
+            ${pnlTwd != null ? `<span style="${pnlColor}">${formatSigned(pnlTwd, 0)} (${formatSigned(pnlPct, 2, '%')})</span>` : ''}
           </div>
         `;
       }
@@ -1034,11 +1038,11 @@
   }
 
   function openHoldingModal(symbol) {
-    const current = state.holdings[symbol] || { shares: '', cost: '' };
+    const current = state.holdings[symbol] || { shares: '', investedTwd: '' };
     el.holdingTitle.textContent = `${displaySymbol(symbol)} 持股試算`;
     el.holdingSymbol.value = symbol;
     el.holdingShares.value = current.shares || '';
-    el.holdingCost.value = current.cost || '';
+    el.holdingCost.value = current.investedTwd || '';
     el.holdingModal.hidden = false;
   }
 
@@ -1521,16 +1525,19 @@
       e.preventDefault();
       const sym = el.holdingSymbol.value;
       const shares = parseFloat(el.holdingShares.value);
-      const cost = parseFloat(el.holdingCost.value);
+      const investedTwd = parseFloat(el.holdingCost.value);
       if (shares > 0) {
-        state.holdings[sym] = { shares, cost: Number.isNaN(cost) ? 0 : cost };
+        state.holdings[sym] = {
+          shares,
+          investedTwd: Number.isNaN(investedTwd) ? 0 : investedTwd
+        };
       } else {
         delete state.holdings[sym];
       }
       saveJSON(STORAGE_KEYS.holdings, state.holdings);
       el.holdingModal.hidden = true;
       renderAll();
-      showToast(`已更新 ${sym} 持股`);
+      showToast(`已更新 ${displaySymbol(sym)} 持股`);
     });
 
     el.removeFromListBtn.addEventListener('click', () => {
