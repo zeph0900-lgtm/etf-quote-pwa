@@ -1,9 +1,9 @@
-const CACHE_NAME = 'etf-quote-pwa-v21';
+const CACHE_NAME = 'etf-quote-pwa-v22';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=22',
+  './app.js?v=22',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -35,10 +35,13 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  const fetchReq = url.origin === self.location.origin
+    ? new Request(request, { cache: 'no-cache' })
+    : request;
 
-  // 全部資源改為 Network-First：有網路立即載入最新版，離線時自動回退本機快取
+  // 同源資源強制繞過 HTTP 10 分鐘快取，離線時自動回退本機快取
   event.respondWith(
-    fetch(request)
+    fetch(fetchReq)
       .then((response) => {
         if (response && response.ok && url.origin === self.location.origin) {
           const copy = response.clone();
