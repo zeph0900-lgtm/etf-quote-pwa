@@ -21,7 +21,7 @@ SYMBOLS = [
     "VWRA.L",
     "VUAA.L",
     "CNDX.L",
-    "EQQQ.L",
+    "EQQU.L",
     "XNAS.DE",
     "SXR8.DE",
     "ASML.AS",
@@ -180,13 +180,14 @@ def fetch_taifex_txf(market_type: str, out_symbol: str, label: str) -> dict | No
         return None
 
     quote_list = payload.get("RtData", {}).get("QuoteList") or []
-    # 挑出近月單式合約（SymbolID 例如 TXFA5 / TXFL6，不含價差合約 '/' 且非現貨 TXF-S）
+    # 挑出近月單式合約：夜盤結尾為 -M（如 TXFL6-M），日盤結尾為 -F（如 TXFL6-F），排除現貨 -S / -P 與價差 '/'
+    expected_suffix = "-M" if market_type == "1" else "-F"
     target = None
     for row in quote_list:
         sym_id = str(row.get("SymbolID") or "")
-        if "/" in sym_id or sym_id.endswith("-S"):
+        if "/" in sym_id or not sym_id.startswith("TXF"):
             continue
-        if not sym_id.startswith("TXF"):
+        if not sym_id.endswith(expected_suffix):
             continue
         last_p = parse_float(row.get("CLastPrice"))
         ref_p = parse_float(row.get("CRefPrice"))

@@ -39,7 +39,7 @@
       currency: 'USD',
       market: 'UK'
     },
-    'EQQQ.L': {
+    'EQQU.L': {
       name: 'Invesco EQQQ NASDAQ-100 UCITS (USD)',
       primaryProxy: 'QQQM',
       futuresProxy: 'NQ=F',
@@ -76,7 +76,7 @@
         { symbol: 'VWRA.L', name: 'Vanguard FTSE All-World UCITS (美元)' },
         { symbol: 'VUAA.L', name: 'Vanguard S&P 500 UCITS (美元)' },
         { symbol: 'CNDX.L', name: 'iShares NASDAQ 100 UCITS (美元)' },
-        { symbol: 'EQQQ.L', name: 'Invesco EQQQ NASDAQ-100 UCITS (美元)' },
+        { symbol: 'EQQU.L', name: 'Invesco EQQQ NASDAQ-100 UCITS (美元)' },
         { symbol: 'XNAS.DE', name: 'Xtrackers NASDAQ 100 UCITS (歐元)' },
         { symbol: 'ASML.AS', name: 'ASML Holding N.V. (歐元)' },
         { symbol: 'SAP.DE', name: 'SAP SE (歐元)' }

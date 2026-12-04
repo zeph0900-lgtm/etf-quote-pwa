@@ -143,10 +143,11 @@ function fetchTaifexTxf_(marketType, outSymbol) {
     if (resp.getResponseCode() !== 200) return null;
     var json = JSON.parse(resp.getContentText());
     var list = (json.RtData && json.RtData.QuoteList) ? json.RtData.QuoteList : [];
+    var expectedSuffix = marketType === '1' ? '-M' : '-F';
     for (var i = 0; i < list.length; i++) {
       var row = list[i];
       var sid = String(row.SymbolID || '');
-      if (sid.indexOf('/') !== -1 || sid.slice(-2) === '-S' || sid.indexOf('TXF') !== 0) continue;
+      if (sid.indexOf('/') !== -1 || sid.indexOf('TXF') !== 0 || sid.slice(-2) !== expectedSuffix) continue;
       var price = parseFloat(String(row.CLastPrice || row.CRefPrice || '').replace(/,/g, ''));
       if (isNaN(price)) continue;
       var prev = parseFloat(String(row.CRefPrice || price).replace(/,/g, ''));
