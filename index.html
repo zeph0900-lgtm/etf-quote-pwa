@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b1120" />
+  <meta name="theme-color" id="themeColorMeta" content="#080d1a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ETF 報價" />
@@ -13,29 +13,28 @@
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body class="scheme-us">
+<body class="scheme-us theme-dark">
   <header class="topbar">
     <div class="topbar-row">
       <div class="brand">
         <span class="status-dot" id="statusDot" aria-hidden="true"></span>
-        <div>
-          <h1>CSPX · XNAS 報價</h1>
-          <p class="subtitle" id="sourceSummary">載入報價中...</p>
+        <div class="brand-text">
+          <h1>即時報價</h1>
+          <p class="subtitle" id="sourceSummary">載入中...</p>
         </div>
       </div>
       <div class="topbar-actions">
-        <button class="icon-btn" id="installBtn" type="button" title="安裝到主畫面" hidden>安裝</button>
-        <button class="icon-btn" id="editModeBtn" type="button" title="編輯排序與釘選">編輯</button>
-        <button class="icon-btn" id="refreshBtn" type="button" title="立即刷新" aria-label="立即刷新">↻</button>
-        <button class="icon-btn" id="settingsBtn" type="button" title="設定" aria-label="設定">⚙</button>
+        <button class="icon-btn" id="editModeBtn" type="button" title="編輯清單排序">編輯</button>
+        <button class="icon-btn square" id="refreshBtn" type="button" title="立即刷新" aria-label="立即刷新">↻</button>
+        <button class="icon-btn square" id="settingsBtn" type="button" title="設定" aria-label="設定">⚙</button>
       </div>
     </div>
     <div class="market-bar" id="marketBar">
       <span class="market-pill" data-market="UK">英股</span>
       <span class="market-pill" data-market="EU">歐股</span>
       <span class="market-pill" data-market="US">美股</span>
-      <span class="market-pill" data-market="TW">台指夜盤</span>
-      <span class="fx-pill" id="fxPill">USD/TWD --</span>
+      <span class="market-pill" data-market="TW">夜盤</span>
+      <span class="fx-pill" id="fxPill">匯率 --</span>
     </div>
   </header>
 
@@ -43,11 +42,12 @@
     <section class="hero-section" aria-label="核心追蹤標的">
       <div class="section-header">
         <h2>核心即時看板</h2>
-        <span class="update-time" id="lastUpdate">--:--:--</span>
+        <div class="section-actions">
+          <span class="update-time" id="lastUpdate">--:--:--</span>
+          <button class="text-btn" id="manageHeroBtn" type="button">自訂</button>
+        </div>
       </div>
-      <div class="hero-grid" id="heroGrid">
-        <!-- 由 app.js 動態渲染已釘選的核心標的 -->
-      </div>
+      <div class="hero-grid" id="heroGrid"></div>
     </section>
 
     <section class="watchlist-section" aria-label="自建觀察清單">
@@ -59,9 +59,7 @@
         </div>
       </div>
 
-      <div class="custom-lists-bar" id="customListsBar" role="tablist" aria-label="自建清單">
-        <!-- 由 app.js 動態渲染 美股 / 歐股 / 台指夜盤 與 ＋ 新建 -->
-      </div>
+      <div class="custom-lists-bar" id="customListsBar" role="tablist" aria-label="自建清單"></div>
 
       <form class="add-form" id="addForm" hidden>
         <div class="add-input-row">
@@ -90,63 +88,53 @@
           <button class="chip-btn" type="button" data-quick="ASML.AS">ASML.AS</button>
         </div>
         <p class="hint">
-          規則：美股直接輸入（如 <code>QQQM</code>），英股加 <code>.L</code>，德股加 <code>.DE</code>，荷股加 <code>.AS</code>，法股加 <code>.PA</code>。
+          美股直接輸入（<code>QQQM</code>），英股加 <code>.L</code>，德股 <code>.DE</code>，荷股 <code>.AS</code>，台指夜盤 <code>TXF-AH</code>。
         </p>
       </form>
 
-      <div class="watchlist" id="watchlist">
-        <!-- 由 app.js 動態渲染 -->
-      </div>
-    </section>
-
-    <section class="info-card">
-      <h3>操作與推算說明</h3>
-      <p>
-        點右上角 <strong>「編輯」</strong> 可調整頂部核心看板與清單標的的順序、釘選或移除；點任意標的列可設定持股試算。<code>CSPX.L</code> 與 <code>XNAS.L</code> 會自動對齊 LSE 報價時間與美股／期貨價位推算即時參考價。
-      </p>
+      <div class="watchlist" id="watchlist"></div>
     </section>
   </main>
+
+  <!-- 自訂核心看板面板 -->
+  <div class="modal-backdrop" id="heroModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="heroModalTitle">
+      <div class="modal-header">
+        <h2 id="heroModalTitle">自訂核心即時看板</h2>
+        <button class="icon-btn square" id="closeHeroModalBtn" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <form class="add-input-row" id="addHeroForm">
+          <input
+            type="text"
+            id="newHeroSymbolInput"
+            placeholder="輸入代號，例如 QQQM、NVDA、TXF-AH"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            required
+          />
+          <button class="primary-btn" type="submit">加入</button>
+        </form>
+        <div class="list-manager" id="heroManager"></div>
+        <p class="hint">可自由新增任意英／美／歐股或台指夜盤（<code>TXF-AH</code>）到頂部看板，並用 ↑ / ↓ 調整顯示順序。</p>
+      </div>
+    </div>
+  </div>
 
   <!-- 設定面板 -->
   <div class="modal-backdrop" id="settingsModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-header">
         <h2 id="settingsTitle">報價與顯示設定</h2>
-        <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="關閉">✕</button>
+        <button class="icon-btn square" id="closeSettingsBtn" type="button" aria-label="關閉">✕</button>
       </div>
       <form class="modal-body" id="settingsForm">
         <div class="field">
-          <label for="providerSelect">報價資料來源</label>
-          <select id="providerSelect">
-            <option value="github">GitHub 雲端定時報價（免設定、約 10 分鐘更新）</option>
-            <option value="gas">Google Apps Script 即時轉發（免 API Key、秒級更新）</option>
-          </select>
-        </div>
-
-        <div class="field" id="gasUrlField" hidden>
-          <label for="gasUrlInput">Google Apps Script Web App 網址（秒級即時轉發）</label>
-          <input
-            type="url"
-            id="gasUrlInput"
-            placeholder="https://script.google.com/macros/s/.../exec"
-          />
-          <div class="inline-actions">
-            <button class="secondary-btn" id="copyGasCodeBtn" type="button">一鍵複製轉發程式碼 (Code.gs)</button>
-          </div>
-          <p class="hint">
-            部署步驟：前往 <code>script.google.com</code> → 新增專案 → 貼上複製的程式碼 → 右上「部署」→「新增部署作業」→ 選「網頁應用程式」、誰可以存取選「所有人」→ 複製 <code>/exec</code> 網址貼回上方即可秒級刷新。
-          </p>
-        </div>
-
-        <div class="field">
-          <label for="intervalSelect">自動更新間隔</label>
-          <select id="intervalSelect">
-            <option value="5000">每 5 秒（秒級即時・建議搭配 Apps Script）</option>
-            <option value="10000">每 10 秒（推薦即時模式）</option>
-            <option value="15000">每 15 秒</option>
-            <option value="30000">每 30 秒</option>
-            <option value="60000">每 60 秒（GitHub 雲端模式推薦）</option>
-            <option value="0">僅手動刷新</option>
+          <label for="themeSelect">外觀主題</label>
+          <select id="themeSelect">
+            <option value="dark">深色模式（護眼黑底）</option>
+            <option value="light">一般模式（明亮白底）</option>
           </select>
         </div>
 
@@ -158,13 +146,52 @@
           </select>
         </div>
 
+        <div class="field">
+          <label for="providerSelect">報價資料來源</label>
+          <select id="providerSelect">
+            <option value="github">GitHub 雲端定時報價（約 10 分鐘更新）</option>
+            <option value="gas">Google Apps Script 即時轉發（秒級更新）</option>
+          </select>
+        </div>
+
+        <div class="field" id="gasUrlField" hidden>
+          <label for="gasUrlInput">Google Apps Script Web App 網址</label>
+          <input
+            type="url"
+            id="gasUrlInput"
+            placeholder="https://script.google.com/macros/s/.../exec"
+          />
+          <div class="inline-actions">
+            <button class="secondary-btn" id="copyGasCodeBtn" type="button">一鍵複製轉發程式碼 (Code.gs)</button>
+          </div>
+          <p class="hint">
+            更新程式碼後於 <code>script.google.com</code> 點「部署」→「管理部署作業」→ 鉛筆圖示 → 建立新版本部署，原本網址不會變。
+          </p>
+        </div>
+
+        <div class="field">
+          <label for="intervalSelect">自動更新間隔</label>
+          <select id="intervalSelect">
+            <option value="5000">每 5 秒（秒級即時）</option>
+            <option value="10000">每 10 秒（推薦）</option>
+            <option value="15000">每 15 秒</option>
+            <option value="30000">每 30 秒</option>
+            <option value="60000">每 60 秒</option>
+            <option value="0">僅手動刷新</option>
+          </select>
+        </div>
+
         <label class="switch-row">
           <span>顯示約合台幣（TWD）參考價</span>
           <input type="checkbox" id="showTwdCheckbox" />
         </label>
 
+        <div class="inline-actions" id="installRow" hidden>
+          <button class="secondary-btn" id="installBtn" type="button" style="width:100%;">安裝 App 到手機主畫面</button>
+        </div>
+
         <div class="modal-actions">
-          <button class="secondary-btn" id="resetDefaultBtn" type="button">重設預設清單</button>
+          <button class="secondary-btn" id="resetDefaultBtn" type="button">重設預設</button>
           <button class="primary-btn" type="submit">儲存設定</button>
         </div>
       </form>
@@ -176,7 +203,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="listModalTitle">
       <div class="modal-header">
         <h2 id="listModalTitle">管理自建清單</h2>
-        <button class="icon-btn" id="closeListModalBtn" type="button" aria-label="關閉">✕</button>
+        <button class="icon-btn square" id="closeListModalBtn" type="button" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body">
         <form class="add-input-row" id="createListForm">
@@ -190,7 +217,6 @@
           <button class="primary-btn" type="submit">新建</button>
         </form>
         <div class="list-manager" id="listManager"></div>
-        <p class="hint">清單與自選標的皆保存在手機本機，切換不同清單即可分類查看報價。</p>
       </div>
     </div>
   </div>
@@ -200,7 +226,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="holdingTitle">
       <div class="modal-header">
         <h2 id="holdingTitle">持股試算</h2>
-        <button class="icon-btn" id="closeHoldingBtn" type="button" aria-label="關閉">✕</button>
+        <button class="icon-btn square" id="closeHoldingBtn" type="button" aria-label="關閉">✕</button>
       </div>
       <form class="modal-body" id="holdingForm">
         <input type="hidden" id="holdingSymbol" />
@@ -212,9 +238,9 @@
           <label for="holdingCost">平均買進成本（原計價幣別）</label>
           <input type="number" id="holdingCost" step="any" min="0" placeholder="例如 610.50" />
         </div>
-        <p class="hint">持股資料只儲存在你的手機本機，不會同步到網路。</p>
+        <p class="hint">持股資料只保存在你手機本機，不會上傳網路。</p>
         <div class="modal-actions">
-          <button class="secondary-btn" id="clearHoldingBtn" type="button">清除持股</button>
+          <button class="secondary-btn" id="clearHoldingBtn" type="button">清除</button>
           <button class="primary-btn" type="submit">儲存</button>
         </div>
       </form>

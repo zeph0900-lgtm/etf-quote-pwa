@@ -101,6 +101,7 @@
     provider: 'github', // 'github' | 'gas'
     gasUrl: '',
     intervalMs: 60000,
+    theme: 'dark', // 'dark' | 'light'
     colorScheme: 'us', // 'us' | 'tw'
     showTwd: true
   };
@@ -156,7 +157,14 @@
     refreshBtn: document.getElementById('refreshBtn'),
     editModeBtn: document.getElementById('editModeBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
+    installRow: document.getElementById('installRow'),
     installBtn: document.getElementById('installBtn'),
+    manageHeroBtn: document.getElementById('manageHeroBtn'),
+    heroModal: document.getElementById('heroModal'),
+    closeHeroModalBtn: document.getElementById('closeHeroModalBtn'),
+    addHeroForm: document.getElementById('addHeroForm'),
+    newHeroSymbolInput: document.getElementById('newHeroSymbolInput'),
+    heroManager: document.getElementById('heroManager'),
     manageListsBtn: document.getElementById('manageListsBtn'),
     toggleAddBtn: document.getElementById('toggleAddBtn'),
     addForm: document.getElementById('addForm'),
@@ -170,6 +178,8 @@
     settingsModal: document.getElementById('settingsModal'),
     closeSettingsBtn: document.getElementById('closeSettingsBtn'),
     settingsForm: document.getElementById('settingsForm'),
+    themeSelect: document.getElementById('themeSelect'),
+    themeColorMeta: document.getElementById('themeColorMeta'),
     providerSelect: document.getElementById('providerSelect'),
     gasUrlField: document.getElementById('gasUrlField'),
     gasUrlInput: document.getElementById('gasUrlInput'),
@@ -288,8 +298,14 @@
   }
 
   function applyColorScheme() {
+    const isLight = state.settings.theme === 'light';
+    document.body.classList.toggle('theme-light', isLight);
+    document.body.classList.toggle('theme-dark', !isLight);
     document.body.classList.toggle('scheme-tw', state.settings.colorScheme === 'tw');
     document.body.classList.toggle('scheme-us', state.settings.colorScheme !== 'tw');
+    if (el.themeColorMeta) {
+      el.themeColorMeta.setAttribute('content', isLight ? '#ffffff' : '#080d1a');
+    }
   }
 
   // 依據時區自動判斷英、歐、美股是否處於一般開盤時段
@@ -344,7 +360,7 @@
       const m = pill.dataset.market;
       const isOpen = status[m];
       pill.classList.toggle('open', isOpen);
-      const base = m === 'UK' ? '英股' : m === 'EU' ? '歐股' : m === 'TW' ? '台指夜盤' : '美股';
+      const base = m === 'UK' ? '英股' : m === 'EU' ? '歐股' : m === 'TW' ? '夜盤' : '美股';
       pill.textContent = `${base}${isOpen ? '●' : ''}`;
     });
   }
@@ -507,6 +523,22 @@
     return Number(val) > 0 ? 'up' : 'down';
   }
 
+  function renderHeroManager() {
+    el.heroManager.innerHTML = state.heroSymbols.map((sym, idx) => `
+      <div class="list-manager-row">
+        <div>
+          <div class="list-manager-name">${sym === 'TXF-AH' ? '台指夜盤 (TXF-AH)' : sym === 'TXF' ? '台指日盤 (TXF)' : sym}</div>
+          <div class="list-manager-sub">${state.quotes[sym]?.name || marketLabel(detectMarket(sym))}</div>
+        </div>
+        <div class="row-actions">
+          <button class="ctrl-btn" type="button" data-hm-action="up" data-symbol="${sym}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button class="ctrl-btn" type="button" data-hm-action="down" data-symbol="${sym}" ${idx === state.heroSymbols.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="ctrl-btn danger" type="button" data-hm-action="remove" data-symbol="${sym}">移除</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
   function renderHeroCards() {
     el.heroGrid.innerHTML = state.heroSymbols.map((symbol, idx) => {
       const q = state.quotes[symbol];
@@ -515,9 +547,9 @@
 
       const editBar = state.editMode ? `
         <div class="edit-controls">
-          <button class="ctrl-btn" type="button" data-hero-action="up" data-symbol="${symbol}" ${idx === 0 ? 'disabled' : ''}>↑</button>
-          <button class="ctrl-btn" type="button" data-hero-action="down" data-symbol="${symbol}" ${idx === state.heroSymbols.length - 1 ? 'disabled' : ''}>↓</button>
-          <button class="ctrl-btn danger" type="button" data-hero-action="remove" data-symbol="${symbol}">✕</button>
+          <button class="ctrl-btn" type="button" data-hero-action="up" data-symbol="${symbol}" ${idx === 0 ? 'disabled' : ''}>↑ 上移</button>
+          <button class="ctrl-btn" type="button" data-hero-action="down" data-symbol="${symbol}" ${idx === state.heroSymbols.length - 1 ? 'disabled' : ''}>↓ 下移</button>
+          <button class="ctrl-btn danger" type="button" data-hero-action="remove" data-symbol="${symbol}">移除</button>
         </div>
       ` : '';
 
@@ -526,40 +558,36 @@
         if (!q || q.price == null) {
           return `
             <article class="hero-card">
-              <div class="hero-head">
+              <div class="hero-top-line">
                 <div class="hero-title-group">
                   <span class="symbol-title">${title}</span>
                   <span class="badge">TAIFEX</span>
                 </div>
-                ${editBar}
+                <div class="price-main">--</div>
               </div>
-              <div class="price-main">--</div>
+              ${editBar}
             </article>
           `;
         }
         const dClass = dirClass(q.change);
         const hiLo = q.high != null && q.low != null
-          ? `高低 ${formatNumber(q.high, 0)} / ${formatNumber(q.low, 0)}`
+          ? `高低 ${formatNumber(q.high, 0)} / ${formatNumber(q.low, 0)}${q.volume != null ? ` · ${formatNumber(q.volume, 0)}口` : ''}`
           : `昨收 ${formatNumber(q.prevClose, 0)}`;
-        const volText = q.volume != null ? `${formatNumber(q.volume, 0)} 口` : formatShortDateTime(q.timestamp);
 
         return `
           <article class="hero-card">
-            <div class="hero-head">
+            <div class="hero-top-line">
               <div class="hero-title-group">
                 <span class="symbol-title">${title}</span>
                 <span class="badge">${q.contract || '近月'}</span>
               </div>
-              ${editBar}
-            </div>
-            <div class="hero-price-row">
               <div class="price-main">${formatNumber(q.price, 0)}</div>
+            </div>
+            <div class="hero-bottom-line">
+              <span class="hero-meta-text">${hiLo}</span>
               <span class="change-pill ${dClass}">${formatSigned(q.change, 0)} (${formatSigned(q.changePct, 2, '%')})</span>
             </div>
-            <div class="hero-subline">
-              <span>${hiLo}</span>
-              <strong>${volText}</strong>
-            </div>
+            ${editBar}
           </article>
         `;
       }
@@ -570,14 +598,14 @@
       if (!q || q.price == null) {
         return `
           <article class="hero-card">
-            <div class="hero-head">
+            <div class="hero-top-line">
               <div class="hero-title-group">
                 <span class="symbol-title">${symbol}</span>
                 <span class="badge">${marketLabel(market)}</span>
               </div>
-              ${editBar}
+              <div class="price-main">--</div>
             </div>
-            <div class="price-main">--</div>
+            ${editBar}
           </article>
         `;
       }
@@ -585,28 +613,25 @@
       const dClass = dirClass(est?.displayChangePct);
       const ccy = q.currency || cfg?.currency || 'USD';
       const twdPrice = state.settings.showTwd ? convertToTwd(est.displayPrice, ccy) : null;
-      const leftMeta = est.isEstimated
-        ? `官方 ${currencySymbol(ccy)}${formatNumber(q.price)} · 連動 ${est.proxySymbol}`
-        : `${q.name || symbol}`;
-      const rightMeta = twdPrice ? `≈ NT$ ${formatNumber(twdPrice, 0)}` : formatShortDateTime(q.timestamp);
+      const metaParts = [];
+      if (est.isEstimated) metaParts.push(`官方 ${currencySymbol(ccy)}${formatNumber(q.price)}`);
+      else if (q.session && q.session !== '盤中') metaParts.push(q.session);
+      if (twdPrice) metaParts.push(`≈NT$${formatNumber(twdPrice, 0)}`);
 
       return `
         <article class="hero-card">
-          <div class="hero-head">
+          <div class="hero-top-line">
             <div class="hero-title-group">
               <span class="symbol-title">${symbol}</span>
-              <span class="badge">${est.isEstimated ? '推算' : ccy}</span>
+              <span class="badge">${est.isEstimated ? '推算' : (q.session && q.session !== '盤中' ? q.session : ccy)}</span>
             </div>
-            ${editBar}
-          </div>
-          <div class="hero-price-row">
             <div class="price-main"><span class="price-currency">${currencySymbol(ccy)}</span>${formatNumber(est.displayPrice)}</div>
+          </div>
+          <div class="hero-bottom-line">
+            <span class="hero-meta-text">${metaParts.join(' · ') || q.name || symbol}</span>
             <span class="change-pill ${dClass}">${formatSigned(est.displayChange)} (${formatSigned(est.displayChangePct, 2, '%')})</span>
           </div>
-          <div class="hero-subline">
-            <span>${leftMeta}</span>
-            <strong>${rightMeta}</strong>
-          </div>
+          ${editBar}
         </article>
       `;
     }).join('');
@@ -627,7 +652,7 @@
       </button>
     `).join('');
 
-    el.customListsBar.innerHTML = `${pills}<button class="list-pill add-list-pill" type="button" data-action="new-list">＋ 新建清單</button>`;
+    el.customListsBar.innerHTML = `${pills}<button class="list-pill add-list-pill" type="button" data-action="new-list">＋</button>`;
   }
 
   function renderListManager() {
@@ -684,10 +709,10 @@
       }
 
       const editBar = state.editMode ? `
-        <div class="quote-edit-bar">
+        <div class="edit-controls">
           <button class="ctrl-btn" type="button" data-action="move-up" data-symbol="${sym}" ${idx === 0 ? 'disabled' : ''}>↑</button>
           <button class="ctrl-btn" type="button" data-action="move-down" data-symbol="${sym}" ${idx === items.length - 1 ? 'disabled' : ''}>↓</button>
-          <button class="ctrl-btn ${isPinned ? 'pinned' : ''}" type="button" data-action="pin" data-symbol="${sym}">${isPinned ? '★ 已釘選' : '☆ 釘選看板'}</button>
+          <button class="ctrl-btn ${isPinned ? 'pinned' : ''}" type="button" data-action="pin" data-symbol="${sym}">${isPinned ? '★ 看板' : '☆ 看板'}</button>
           <button class="ctrl-btn danger" type="button" data-action="remove" data-symbol="${sym}">移除</button>
         </div>
       ` : '';
@@ -730,8 +755,8 @@
       ? `資料時間 ${formatTime(state.meta.generatedAt)}`
       : `更新 ${formatTime(Date.now())}`;
     el.fxPill.textContent = state.fx.USD_TWD
-      ? `USD/TWD ${formatNumber(state.fx.USD_TWD, 2)}`
-      : 'USD/TWD --';
+      ? `匯率 ${formatNumber(state.fx.USD_TWD, 2)}`
+      : '匯率 --';
   }
 
   function renderAll() {
@@ -833,6 +858,7 @@
   }
 
   function syncSettingsForm() {
+    el.themeSelect.value = state.settings.theme === 'light' ? 'light' : 'dark';
     el.providerSelect.value = state.settings.provider === 'gas' ? 'gas' : 'github';
     el.gasUrlInput.value = state.settings.gasUrl || '';
     el.intervalSelect.value = String(state.settings.intervalMs);
@@ -901,9 +927,63 @@
 
     el.providerSelect.addEventListener('change', toggleProviderFields);
 
+    el.manageHeroBtn.addEventListener('click', () => {
+      renderHeroManager();
+      el.heroModal.hidden = false;
+    });
+
+    el.closeHeroModalBtn.addEventListener('click', () => {
+      el.heroModal.hidden = true;
+    });
+
+    el.heroModal.addEventListener('click', (e) => {
+      if (e.target === el.heroModal) el.heroModal.hidden = true;
+    });
+
+    el.addHeroForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const sym = el.newHeroSymbolInput.value.trim().toUpperCase();
+      if (!sym) return;
+      if (state.heroSymbols.includes(sym)) {
+        showToast(`${sym} 已在核心看板中`);
+        return;
+      }
+      state.heroSymbols.push(sym);
+      saveJSON(STORAGE_KEYS.heroSymbols, state.heroSymbols);
+      el.newHeroSymbolInput.value = '';
+      renderHeroManager();
+      renderAll();
+      showToast(`已加入 ${sym} 至核心看板`);
+      refreshQuotes(false);
+    });
+
+    el.heroManager.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-hm-action]');
+      if (!btn) return;
+      const { hmAction, symbol } = btn.dataset;
+      const idx = state.heroSymbols.indexOf(symbol);
+      if (idx < 0) return;
+
+      if (hmAction === 'remove') {
+        if (state.heroSymbols.length <= 1) {
+          showToast('核心看板至少須保留 1 檔標的');
+          return;
+        }
+        state.heroSymbols.splice(idx, 1);
+      } else if (hmAction === 'up' && idx > 0) {
+        [state.heroSymbols[idx - 1], state.heroSymbols[idx]] = [state.heroSymbols[idx], state.heroSymbols[idx - 1]];
+      } else if (hmAction === 'down' && idx < state.heroSymbols.length - 1) {
+        [state.heroSymbols[idx + 1], state.heroSymbols[idx]] = [state.heroSymbols[idx], state.heroSymbols[idx + 1]];
+      }
+      saveJSON(STORAGE_KEYS.heroSymbols, state.heroSymbols);
+      renderHeroManager();
+      renderAll();
+    });
+
     el.settingsForm.addEventListener('submit', (e) => {
       e.preventDefault();
       state.settings = {
+        theme: el.themeSelect.value,
         provider: el.providerSelect.value,
         gasUrl: el.gasUrlInput.value.trim(),
         intervalMs: Number(el.intervalSelect.value),
@@ -1125,11 +1205,11 @@
       showToast(`已清除 ${sym} 持股`);
     });
 
-    // PWA 安裝按鈕（Android Chrome / Edge）
+    // PWA 安裝按鈕（移至設定面板內，不佔頂部空間）
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       state.deferredPrompt = e;
-      el.installBtn.hidden = false;
+      if (el.installRow) el.installRow.hidden = false;
     });
 
     el.installBtn.addEventListener('click', async () => {
@@ -1137,7 +1217,7 @@
       state.deferredPrompt.prompt();
       await state.deferredPrompt.userChoice;
       state.deferredPrompt = null;
-      el.installBtn.hidden = true;
+      if (el.installRow) el.installRow.hidden = true;
     });
 
     document.addEventListener('visibilitychange', () => {
