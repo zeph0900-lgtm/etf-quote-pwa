@@ -264,8 +264,7 @@
   }
 
   function currencySymbol(ccy, symbol = '') {
-    if (isPointsQuote(symbol, ccy)) return '';
-    if (ccy === 'TWD') return 'NT$';
+    if (isPointsQuote(symbol, ccy) || ccy === 'TWD') return '';
     if (ccy === 'EUR') return '€';
     if (ccy === 'GBP') return '£';
     if (ccy === 'GBp' || ccy === 'GBX') return 'p';
