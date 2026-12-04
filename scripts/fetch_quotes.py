@@ -15,17 +15,13 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 SYMBOLS = [
-    # 核心英股／歐股 UCITS ETF（美元與歐元計價）
+    # 核心英股／歐股 UCITS ETF（美元計價）
     "CSPX.L",
     "XNAS.L",
     "VWRA.L",
     "VUAA.L",
     "CNDX.L",
     "EQQU.L",
-    "XNAS.DE",
-    "SXR8.DE",
-    "ASML.AS",
-    "SAP.DE",
     # 美股對照標的與期貨（用於即時推算校正）
     "SPY",
     "QQQM",

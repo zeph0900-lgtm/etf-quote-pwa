@@ -66,27 +66,16 @@
           <input
             type="text"
             id="symbolInput"
-            placeholder="輸入代號，例如 VWRA.L、NVDA、ASML.AS"
+            placeholder="輸入台股中文/代號（如 台積電、00878）或美歐股代號"
             autocomplete="off"
-            autocapitalize="characters"
             spellcheck="false"
             required
           />
           <button class="primary-btn" type="submit">加入</button>
         </div>
-        <div class="quick-picks" id="quickPicks">
-          <span class="quick-label">快速加入：</span>
-          <button class="chip-btn" type="button" data-quick="CSPX.L">CSPX.L</button>
-          <button class="chip-btn" type="button" data-quick="XNAS.L">XNAS.L</button>
-          <button class="chip-btn" type="button" data-quick="QQQM">QQQM</button>
-          <button class="chip-btn" type="button" data-quick="2330.TW">台積電</button>
-          <button class="chip-btn" type="button" data-quick="2412.TW">中華電</button>
-          <button class="chip-btn" type="button" data-quick="0050.TW">0050</button>
-          <button class="chip-btn" type="button" data-quick="TXF-AH">台指夜盤</button>
-          <button class="chip-btn" type="button" data-quick="NVDA">NVDA</button>
-        </div>
+        <div class="search-results" id="searchResults" hidden></div>
         <p class="hint">
-          美股直接輸入（<code>QQQM</code>），台股加 <code>.TW</code>，英股 <code>.L</code>，德股 <code>.DE</code>，荷股 <code>.AS</code>。
+          支援台股繁中名稱或 4–6 碼數字（自動補 <code>.TW</code>），美股直接打代號，英股加 <code>.L</code>。
         </p>
       </form>
 
@@ -246,9 +235,12 @@
           <input type="number" id="holdingCost" step="any" min="0" placeholder="例如 610.50" />
         </div>
         <p class="hint">持股資料只保存在你手機本機，不會上傳網路。</p>
-        <div class="modal-actions">
-          <button class="secondary-btn" id="clearHoldingBtn" type="button">清除</button>
-          <button class="primary-btn" type="submit">儲存</button>
+        <div class="modal-actions modal-actions-split">
+          <button class="danger-btn" id="removeFromListBtn" type="button">從清單移除</button>
+          <div class="row-actions">
+            <button class="secondary-btn" id="clearHoldingBtn" type="button">清除持股</button>
+            <button class="primary-btn" type="submit">儲存</button>
+          </div>
         </div>
       </form>
     </div>

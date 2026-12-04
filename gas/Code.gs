@@ -9,6 +9,11 @@
  */
 
 function doGet(e) {
+  // 支援即時關鍵字搜尋（繁中台股名稱、美股、歐股皆可）
+  if (e && e.parameter && e.parameter.search) {
+    return handleSearch_(e.parameter.search);
+  }
+
   var rawSymbols = (e && e.parameter && e.parameter.symbols)
     ? e.parameter.symbols
     : 'CSPX.L,XNAS.L,SPY,QQQ,ES=F,NQ=F,TWD=X,EURUSD=X,GBPUSD=X';
@@ -183,4 +188,35 @@ function fetchTaifexTxf_(marketType, outSymbol) {
     return null;
   }
   return null;
+}
+
+function handleSearch_(query) {
+  var results = [];
+  try {
+    var url = 'https://query1.finance.yahoo.com/v1/finance/search?q=' +
+      encodeURIComponent(String(query || '').trim()) +
+      '&quotesCount=8&newsCount=0&lang=zh-Hant-TW&region=TW';
+    var resp = UrlFetchApp.fetch(url, {
+      muteHttpExceptions: true,
+      headers: { 'User-Agent': 'Mozilla/5.0' }
+    });
+    if (resp.getResponseCode() === 200) {
+      var json = JSON.parse(resp.getContentText());
+      var quotes = json.quotes || [];
+      for (var i = 0; i < quotes.length; i++) {
+        var q = quotes[i];
+        if (!q.symbol) continue;
+        results.push({
+          symbol: q.symbol,
+          name: q.shortname || q.longname || q.symbol,
+          exchange: q.exchDisp || q.exchange || ''
+        });
+      }
+    }
+  } catch (err) {
+    // 忽略搜尋失敗
+  }
+  return ContentService
+    .createTextOutput(JSON.stringify({ results: results }))
+    .setMimeType(ContentService.MimeType.JSON);
 }

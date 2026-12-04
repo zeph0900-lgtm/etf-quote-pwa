@@ -3,8 +3,8 @@
 
   const STORAGE_KEYS = {
     settings: 'etf_pwa_settings_v1',
-    lists: 'etf_pwa_lists_v5',
-    activeListId: 'etf_pwa_active_list_v5',
+    lists: 'etf_pwa_lists_v6',
+    activeListId: 'etf_pwa_active_list_v6',
     heroSymbols: 'etf_pwa_hero_symbols_v1',
     holdings: 'etf_pwa_holdings_v1',
     cache: 'etf_pwa_quote_cache_v1',
@@ -12,6 +12,94 @@
   };
 
   const GAS_DAILY_LIMIT = 20000;
+
+  // 內建熱門台股與 ETF 繁中名稱對照表（免聯網秒搜）
+  const TW_STOCK_DICT = [
+    { symbol: 'TXF-AH', name: '台指期夜盤（近月）' },
+    { symbol: '^TWII', name: '台灣加權指數（大盤）' },
+    { symbol: '2330.TW', name: '台積電' },
+    { symbol: '2412.TW', name: '中華電' },
+    { symbol: '2317.TW', name: '鴻海' },
+    { symbol: '2454.TW', name: '聯發科' },
+    { symbol: '2308.TW', name: '台達電' },
+    { symbol: '2382.TW', name: '廣達' },
+    { symbol: '2881.TW', name: '富邦金' },
+    { symbol: '2882.TW', name: '國泰金' },
+    { symbol: '2891.TW', name: '中信金' },
+    { symbol: '2886.TW', name: '兆豐金' },
+    { symbol: '2884.TW', name: '玉山金' },
+    { symbol: '2885.TW', name: '元大金' },
+    { symbol: '2892.TW', name: '第一金' },
+    { symbol: '2880.TW', name: '華南金' },
+    { symbol: '5880.TW', name: '合庫金' },
+    { symbol: '2883.TW', name: '凱基金' },
+    { symbol: '2887.TW', name: '台新金' },
+    { symbol: '2890.TW', name: '永豐金' },
+    { symbol: '2303.TW', name: '聯電' },
+    { symbol: '3711.TW', name: '日月光投控' },
+    { symbol: '3231.TW', name: '緯創' },
+    { symbol: '6669.TW', name: '緯穎' },
+    { symbol: '2357.TW', name: '華碩' },
+    { symbol: '2356.TW', name: '英業達' },
+    { symbol: '2376.TW', name: '技嘉' },
+    { symbol: '2377.TW', name: '微星' },
+    { symbol: '2345.TW', name: '智邦' },
+    { symbol: '3017.TW', name: '奇鋐' },
+    { symbol: '3008.TW', name: '大立光' },
+    { symbol: '2379.TW', name: '瑞昱' },
+    { symbol: '3034.TW', name: '聯詠' },
+    { symbol: '2327.TW', name: '國巨' },
+    { symbol: '2395.TW', name: '研華' },
+    { symbol: '2301.TW', name: '光寶科' },
+    { symbol: '2353.TW', name: '宏碁' },
+    { symbol: '2324.TW', name: '仁寶' },
+    { symbol: '2344.TW', name: '華邦電' },
+    { symbol: '2408.TW', name: '南亞科' },
+    { symbol: '2409.TW', name: '友達' },
+    { symbol: '3481.TW', name: '群創' },
+    { symbol: '2603.TW', name: '長榮' },
+    { symbol: '2609.TW', name: '陽明' },
+    { symbol: '2615.TW', name: '萬海' },
+    { symbol: '2618.TW', name: '長榮航' },
+    { symbol: '2610.TW', name: '華航' },
+    { symbol: '2002.TW', name: '中鋼' },
+    { symbol: '1101.TW', name: '台泥' },
+    { symbol: '1216.TW', name: '統一' },
+    { symbol: '2912.TW', name: '統一超' },
+    { symbol: '1301.TW', name: '台塑' },
+    { symbol: '1303.TW', name: '南亞' },
+    { symbol: '1326.TW', name: '台化' },
+    { symbol: '6505.TW', name: '台塑化' },
+    { symbol: '3045.TW', name: '台灣大' },
+    { symbol: '4904.TW', name: '遠傳' },
+    { symbol: '2207.TW', name: '和泰車' },
+    { symbol: '5871.TW', name: '中租-KY' },
+    { symbol: '1519.TW', name: '華城' },
+    { symbol: '1513.TW', name: '中興電' },
+    { symbol: '0050.TW', name: '元大台灣50' },
+    { symbol: '006208.TW', name: '富邦台50' },
+    { symbol: '0056.TW', name: '元大高股息' },
+    { symbol: '00878.TW', name: '國泰永續高股息' },
+    { symbol: '00919.TW', name: '群益台灣精選高息' },
+    { symbol: '00929.TW', name: '復華台灣科技優息' },
+    { symbol: '00713.TW', name: '元大台灣高息低波' },
+    { symbol: '00940.TW', name: '元大台灣價值高息' },
+    { symbol: '00915.TW', name: '凱基優選高股息30' },
+    { symbol: '00918.TW', name: '大華優利高填息30' },
+    { symbol: '00631L.TW', name: '元大台灣50正2' },
+    { symbol: '00675L.TW', name: '富邦臺灣加權正2' },
+    { symbol: '00757.TW', name: '統一FANG+' },
+    { symbol: '00662.TW', name: '富邦NASDAQ' },
+    { symbol: '00646.TW', name: '元大S&P500' },
+    { symbol: '00830.TW', name: '國泰費城半導體' },
+    { symbol: '00679B.TWO', name: '元大美債20年' },
+    { symbol: '00687B.TWO', name: '國泰20年美債' },
+    { symbol: '00937B.TWO', name: '群益ESG投等債20+' },
+    { symbol: '8069.TWO', name: '元太' },
+    { symbol: '6488.TWO', name: '環球晶' },
+    { symbol: '5274.TWO', name: '信驊' },
+    { symbol: '3529.TWO', name: '力旺' }
+  ];
 
   // 核心 UCITS ETF 與美股即時推算對應表
   const PROXY_MAP = {
@@ -80,10 +168,7 @@
         { symbol: 'VWRA.L', name: 'Vanguard All-World (美元)' },
         { symbol: 'VUAA.L', name: 'Vanguard S&P 500 (美元)' },
         { symbol: 'CNDX.L', name: 'iShares NASDAQ 100 (美元)' },
-        { symbol: 'EQQU.L', name: 'Invesco NASDAQ 100 (美元)' },
-        { symbol: 'XNAS.DE', name: 'Xtrackers NASDAQ 100 (歐元)' },
-        { symbol: 'ASML.AS', name: 'ASML Holding (歐元)' },
-        { symbol: 'SAP.DE', name: 'SAP SE (歐元)' }
+        { symbol: 'EQQU.L', name: 'Invesco NASDAQ 100 (美元)' }
       ]
     },
     {
@@ -175,7 +260,7 @@
     toggleAddBtn: document.getElementById('toggleAddBtn'),
     addForm: document.getElementById('addForm'),
     symbolInput: document.getElementById('symbolInput'),
-    quickPicks: document.getElementById('quickPicks'),
+    searchResults: document.getElementById('searchResults'),
     listModal: document.getElementById('listModal'),
     closeListModalBtn: document.getElementById('closeListModalBtn'),
     createListForm: document.getElementById('createListForm'),
@@ -205,6 +290,7 @@
     holdingSymbol: document.getElementById('holdingSymbol'),
     holdingShares: document.getElementById('holdingShares'),
     holdingCost: document.getElementById('holdingCost'),
+    removeFromListBtn: document.getElementById('removeFromListBtn'),
     clearHoldingBtn: document.getElementById('clearHoldingBtn'),
     toast: document.getElementById('toast')
   };
@@ -1101,23 +1187,108 @@
       }
     });
 
-    const addSymbolToActiveList = (rawSymbol) => {
-      const sym = String(rawSymbol || '').trim().toUpperCase();
+    const addSymbolToActiveList = (rawSymbol, customName = '') => {
+      let sym = String(rawSymbol || '').trim().toUpperCase();
       if (!sym) return;
+      // 若輸入純數字（4-6碼台股／ETF代號如 2330、00878、00679B），自動補上 .TW
+      if (/^\d{4,6}[A-Z]?$/.test(sym)) {
+        const dictHit = TW_STOCK_DICT.find((d) => d.symbol.split('.')[0] === sym);
+        if (dictHit) {
+          sym = dictHit.symbol;
+          if (!customName) customName = dictHit.name;
+        } else {
+          sym = `${sym}.TW`;
+        }
+      }
+      // 若直接按送出中文名稱，優先匹配內建台股對照表
+      if (/[\u4e00-\u9fff]/.test(sym)) {
+        const hit = TW_STOCK_DICT.find((d) => d.name.includes(rawSymbol.trim()));
+        if (hit) {
+          sym = hit.symbol;
+          customName = hit.name;
+        } else {
+          showToast('請從下方搜尋建議點選標的，或輸入股票代號');
+          return;
+        }
+      }
       const activeList = getActiveList();
       if (activeList.items.some((w) => w.symbol === sym)) {
-        showToast(`${sym} 已在「${activeList.name}」清單中`);
+        showToast(`${displaySymbol(sym)} 已在「${activeList.name}」清單中`);
         return;
       }
-      activeList.items.push({ symbol: sym, name: state.quotes[sym]?.name || sym });
+      const dictName = TW_STOCK_DICT.find((d) => d.symbol === sym)?.name;
+      activeList.items.push({ symbol: sym, name: customName || dictName || state.quotes[sym]?.name || sym });
       saveLists();
       renderWatchlist();
-      showToast(`已加入 ${sym} 至「${activeList.name}」`);
+      showToast(`已加入 ${displaySymbol(sym)} 至「${activeList.name}」`);
       refreshQuotes(false);
     };
 
+    let searchTimer = null;
+    const renderSearchMatches = (matches) => {
+      if (!matches || matches.length === 0) {
+        el.searchResults.hidden = true;
+        el.searchResults.innerHTML = '';
+        return;
+      }
+      el.searchResults.innerHTML = matches.slice(0, 8).map((m) => `
+        <button class="search-item" type="button" data-pick-symbol="${escapeHtml(m.symbol)}" data-pick-name="${escapeHtml(m.name)}">
+          <span class="search-item-sym">${escapeHtml(displaySymbol(m.symbol))}</span>
+          <span class="search-item-name">${escapeHtml(m.name)}</span>
+        </button>
+      `).join('');
+      el.searchResults.hidden = false;
+    };
+
+    el.symbolInput.addEventListener('input', () => {
+      const q = el.symbolInput.value.trim();
+      clearTimeout(searchTimer);
+      if (!q) {
+        renderSearchMatches([]);
+        return;
+      }
+      const upper = q.toUpperCase();
+      const localMatches = TW_STOCK_DICT.filter(
+        (item) => item.name.includes(q) || item.symbol.toUpperCase().includes(upper)
+      );
+      renderSearchMatches(localMatches);
+
+      // 若使用 Apps Script 模式，停頓 350ms 後自動連雲端搜尋冷門台股／美歐股
+      if (state.settings.provider === 'gas' && state.settings.gasUrl && q.length >= 2) {
+        searchTimer = setTimeout(async () => {
+          try {
+            const baseUrl = state.settings.gasUrl.trim();
+            const sep = baseUrl.includes('?') ? '&' : '?';
+            const res = await fetch(`${baseUrl}${sep}search=${encodeURIComponent(q)}`, { cache: 'no-store' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!Array.isArray(data.results) || el.symbolInput.value.trim() !== q) return;
+            const merged = [...localMatches];
+            for (const r of data.results) {
+              if (!merged.some((m) => m.symbol === r.symbol)) {
+                merged.push({ symbol: r.symbol, name: r.name || r.symbol });
+              }
+            }
+            renderSearchMatches(merged);
+          } catch {
+            // 忽略舊版 Code.gs 未支援 search 參數
+          }
+        }, 350);
+      }
+    });
+
+    el.searchResults.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-pick-symbol]');
+      if (!btn) return;
+      addSymbolToActiveList(btn.dataset.pickSymbol, btn.dataset.pickName);
+      el.symbolInput.value = '';
+      renderSearchMatches([]);
+      el.addForm.hidden = true;
+    });
+
     el.toggleAddBtn.addEventListener('click', () => {
       el.addForm.hidden = !el.addForm.hidden;
+      renderSearchMatches([]);
       if (!el.addForm.hidden) el.symbolInput.focus();
     });
 
@@ -1125,13 +1296,8 @@
       e.preventDefault();
       addSymbolToActiveList(el.symbolInput.value);
       el.symbolInput.value = '';
+      renderSearchMatches([]);
       el.addForm.hidden = true;
-    });
-
-    el.quickPicks.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-quick]');
-      if (!btn) return;
-      addSymbolToActiveList(btn.dataset.quick);
     });
 
     el.customListsBar.addEventListener('click', (e) => {
@@ -1272,6 +1438,16 @@
       el.holdingModal.hidden = true;
       renderAll();
       showToast(`已更新 ${sym} 持股`);
+    });
+
+    el.removeFromListBtn.addEventListener('click', () => {
+      const sym = el.holdingSymbol.value;
+      const activeList = getActiveList();
+      activeList.items = activeList.items.filter((w) => w.symbol !== sym);
+      saveLists();
+      el.holdingModal.hidden = true;
+      renderWatchlist();
+      showToast(`已從「${activeList.name}」移除 ${displaySymbol(sym)}`);
     });
 
     el.clearHoldingBtn.addEventListener('click', () => {
