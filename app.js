@@ -3,8 +3,8 @@
 
   const STORAGE_KEYS = {
     settings: 'etf_pwa_settings_v1',
-    lists: 'etf_pwa_lists_v4',
-    activeListId: 'etf_pwa_active_list_v4',
+    lists: 'etf_pwa_lists_v5',
+    activeListId: 'etf_pwa_active_list_v5',
     heroSymbols: 'etf_pwa_hero_symbols_v1',
     holdings: 'etf_pwa_holdings_v1',
     cache: 'etf_pwa_quote_cache_v1'
@@ -87,9 +87,8 @@
       id: 'default-tw',
       name: '台股',
       items: [
-        { symbol: 'TXF-AH', name: '台指期夜盤（近月）' },
-        { symbol: 'TXF', name: '台指期日盤（近月）' },
-        { symbol: '^TWII', name: '台灣加權指數（大盤）' },
+        { symbol: 'TXF-AH', name: '台指期盤後（近月）' },
+        { symbol: '^TWII', name: '台灣加權股價指數' },
         { symbol: '2330.TW', name: '台積電' },
         { symbol: '2412.TW', name: '中華電' },
         { symbol: '0050.TW', name: '元大台灣50' },
@@ -130,8 +129,7 @@
     meta: { generatedAt: null, sourceLabel: '載入中...' },
     editMode: false,
     timerId: null,
-    loading: false,
-    deferredPrompt: null
+    loading: false
   };
 
   function getActiveList() {
@@ -225,23 +223,41 @@
     }
   }
 
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function displaySymbol(symbol) {
+    if (symbol === 'TXF-AH') return '台指夜盤';
+    if (symbol === '^TWII') return '加權指數';
+    return symbol;
+  }
+
+  function isPointsQuote(symbol, ccy) {
+    return ccy === 'PTS' || symbol === 'TXF-AH' || String(symbol || '').startsWith('^');
+  }
+
   function detectMarket(symbol) {
     const s = String(symbol || '').toUpperCase();
-    if (s === 'TXF-AH' || s === 'TXF' || s === '^TWII' || s.endsWith('.TW') || s.endsWith('.TWO')) return 'TW';
+    if (s === 'TXF-AH' || s === '^TWII' || s.endsWith('.TW') || s.endsWith('.TWO')) return 'TW';
     if (s.endsWith('.L')) return 'UK';
     if (/\.(DE|AS|PA|MI|SW|MC|BR|VI)$/.test(s)) return 'EU';
     return 'US';
   }
 
   function marketLabel(market) {
-    if (market === 'TW') return '台指 TW';
+    if (market === 'TW') return '台股 TW';
     if (market === 'UK') return '英股 LSE';
     if (market === 'EU') return '歐股 EU';
     return '美股 US';
   }
 
-  function currencySymbol(ccy) {
-    if (ccy === 'PTS') return '';
+  function currencySymbol(ccy, symbol = '') {
+    if (isPointsQuote(symbol, ccy)) return '';
     if (ccy === 'TWD') return 'NT$';
     if (ccy === 'EUR') return '€';
     if (ccy === 'GBP') return '£';
@@ -313,10 +329,10 @@
     }
   }
 
-  // 依據時區自動判斷英、歐、美股是否處於一般開盤時段
+  // 依據時區自動判斷英、歐、美（含盤前／盤後）與台股／夜盤交易狀態
   function updateMarketStatusPills() {
     const now = new Date();
-    const checkOpen = (timeZone, openMin, closeMin) => {
+    const getZonedTime = (timeZone) => {
       try {
         const parts = new Intl.DateTimeFormat('en-US', {
           timeZone,
@@ -326,54 +342,81 @@
           hour12: false
         }).formatToParts(now);
         const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-        if (map.weekday === 'Sat' || map.weekday === 'Sun') return false;
-        const mins = Number(map.hour) * 60 + Number(map.minute);
-        return mins >= openMin && mins <= closeMin;
+        const hour = Number(map.hour) % 24;
+        const minute = Number(map.minute);
+        return { weekday: map.weekday, mins: hour * 60 + minute };
       } catch {
-        return false;
+        return null;
       }
     };
 
-    const checkTwNightOpen = () => {
-      try {
-        const parts = new Intl.DateTimeFormat('en-US', {
-          timeZone: 'Asia/Taipei',
-          weekday: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false
-        }).formatToParts(now);
-        const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-        const mins = Number(map.hour) * 60 + Number(map.minute);
-        // 台指期夜盤：週一至週五 15:00-23:59、週二至週六 00:00-05:00
-        if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(map.weekday) && mins >= 15 * 60) return true;
-        if (['Tue', 'Wed', 'Thu', 'Fri', 'Sat'].includes(map.weekday) && mins <= 5 * 60) return true;
-        return false;
-      } catch {
-        return false;
+    const isWeekday = (wd) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(wd);
+    const inRange = (tz, openMin, closeMin) => {
+      const z = getZonedTime(tz);
+      return Boolean(z && isWeekday(z.weekday) && z.mins >= openMin && z.mins <= closeMin);
+    };
+
+    const ukOpen = inRange('Europe/London', 8 * 60, 16 * 60 + 30);
+    const euOpen = inRange('Europe/Berlin', 9 * 60, 17 * 60 + 30);
+
+    // 美股時段（美東時間）：盤前 04:00-09:29、盤中 09:30-16:00、盤後 16:01-20:00、延長夜盤（週日-週四 20:01 至 隔日 03:59）
+    const usTime = getZonedTime('America/New_York');
+    let usState = 'closed';
+    let usText = '美股';
+    if (usTime) {
+      const wd = usTime.weekday;
+      const m = usTime.mins;
+      if (isWeekday(wd) && m >= 9 * 60 + 30 && m <= 16 * 60) {
+        usState = 'open';
+        usText = '美股●';
+      } else if (isWeekday(wd) && m >= 4 * 60 && m < 9 * 60 + 30) {
+        usState = 'extended';
+        usText = '美股盤前●';
+      } else if (isWeekday(wd) && m > 16 * 60 && m <= 20 * 60) {
+        usState = 'extended';
+        usText = '美股盤後●';
+      } else if (
+        (['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(wd) && m > 20 * 60) ||
+        (isWeekday(wd) && m < 4 * 60)
+      ) {
+        usState = 'extended';
+        usText = '美股夜盤●';
       }
-    };
+    }
 
-    const checkTwDayOpen = () => checkOpen('Asia/Taipei', 9 * 60, 13 * 60 + 30);
-
-    const twDay = checkTwDayOpen();
-    const twNight = checkTwNightOpen();
-    const status = {
-      UK: checkOpen('Europe/London', 8 * 60, 16 * 60 + 30),
-      EU: checkOpen('Europe/Berlin', 9 * 60, 17 * 60 + 30),
-      US: checkOpen('America/New_York', 9 * 60 + 30, 16 * 60),
-      TW: twDay || twNight
-    };
+    // 台股日盤 09:00-13:30、台指夜盤 週一至五 15:00-23:59 及 週二至六 00:00-05:00
+    const twTime = getZonedTime('Asia/Taipei');
+    let twState = 'closed';
+    let twText = '台股';
+    if (twTime) {
+      const twDay = isWeekday(twTime.weekday) && twTime.mins >= 9 * 60 && twTime.mins <= 13 * 60 + 30;
+      const twNight =
+        (isWeekday(twTime.weekday) && twTime.mins >= 15 * 60) ||
+        (['Tue', 'Wed', 'Thu', 'Fri', 'Sat'].includes(twTime.weekday) && twTime.mins <= 5 * 60);
+      if (twDay) {
+        twState = 'open';
+        twText = '台股●';
+      } else if (twNight) {
+        twState = 'open';
+        twText = '夜盤●';
+      }
+    }
 
     el.marketBar.querySelectorAll('.market-pill').forEach((pill) => {
       const m = pill.dataset.market;
-      const isOpen = status[m];
-      pill.classList.toggle('open', isOpen);
-      if (m === 'TW') {
-        pill.textContent = twDay ? '台股●' : twNight ? '夜盤●' : '台股';
-      } else {
-        const base = m === 'UK' ? '英股' : m === 'EU' ? '歐股' : '美股';
-        pill.textContent = `${base}${isOpen ? '●' : ''}`;
+      pill.classList.remove('open', 'extended');
+      if (m === 'UK') {
+        if (ukOpen) pill.classList.add('open');
+        pill.textContent = ukOpen ? '英股●' : '英股';
+      } else if (m === 'EU') {
+        if (euOpen) pill.classList.add('open');
+        pill.textContent = euOpen ? '歐股●' : '歐股';
+      } else if (m === 'US') {
+        if (usState !== 'closed') pill.classList.add(usState);
+        pill.textContent = usText;
+      } else if (m === 'TW') {
+        if (twState !== 'closed') pill.classList.add(twState);
+        pill.textContent = twText;
       }
     });
   }
@@ -494,44 +537,6 @@
     return null;
   }
 
-  function renderSparkline(series, isUp) {
-    if (!Array.isArray(series) || series.length < 2) {
-      return '<div class="sparkline-wrap"></div>';
-    }
-    const values = series
-      .map((p) => (Array.isArray(p) ? p[1] : p))
-      .filter((v) => typeof v === 'number' && !Number.isNaN(v));
-    if (values.length < 2) return '<div class="sparkline-wrap"></div>';
-
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const span = max - min || 1;
-    const width = 260;
-    const height = 44;
-
-    const coords = values.map((v, i) => {
-      const x = (i / (values.length - 1)) * width;
-      const y = height - ((v - min) / span) * (height - 6) - 3;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    });
-
-    const stroke = isUp === null ? '#94a3b8' : isUp ? 'var(--up)' : 'var(--down)';
-    return `
-      <div class="sparkline-wrap" aria-hidden="true">
-        <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
-          <polyline
-            fill="none"
-            stroke="${stroke}"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            points="${coords.join(' ')}"
-          />
-        </svg>
-      </div>
-    `;
-  }
-
   function dirClass(val) {
     if (val == null || Math.abs(Number(val)) < 1e-6) return 'flat';
     return Number(val) > 0 ? 'up' : 'down';
@@ -541,13 +546,13 @@
     el.heroManager.innerHTML = state.heroSymbols.map((sym, idx) => `
       <div class="list-manager-row">
         <div>
-          <div class="list-manager-name">${sym === 'TXF-AH' ? '台指夜盤 (TXF-AH)' : sym === 'TXF' ? '台指日盤 (TXF)' : sym}</div>
-          <div class="list-manager-sub">${state.quotes[sym]?.name || marketLabel(detectMarket(sym))}</div>
+          <div class="list-manager-name">${escapeHtml(displaySymbol(sym))}</div>
+          <div class="list-manager-sub">${escapeHtml(state.quotes[sym]?.name || marketLabel(detectMarket(sym)))}</div>
         </div>
         <div class="row-actions">
-          <button class="ctrl-btn" type="button" data-hm-action="up" data-symbol="${sym}" ${idx === 0 ? 'disabled' : ''}>↑</button>
-          <button class="ctrl-btn" type="button" data-hm-action="down" data-symbol="${sym}" ${idx === state.heroSymbols.length - 1 ? 'disabled' : ''}>↓</button>
-          <button class="ctrl-btn danger" type="button" data-hm-action="remove" data-symbol="${sym}">移除</button>
+          <button class="ctrl-btn" type="button" data-hm-action="up" data-symbol="${escapeHtml(sym)}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button class="ctrl-btn" type="button" data-hm-action="down" data-symbol="${escapeHtml(sym)}" ${idx === state.heroSymbols.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="ctrl-btn danger" type="button" data-hm-action="remove" data-symbol="${escapeHtml(sym)}">移除</button>
         </div>
       </div>
     `).join('');
@@ -557,18 +562,18 @@
     el.heroGrid.innerHTML = state.heroSymbols.map((symbol, idx) => {
       const q = state.quotes[symbol];
       const cfg = PROXY_MAP[symbol];
-      const isTxf = symbol === 'TXF-AH' || symbol === 'TXF';
+      const isTxf = symbol === 'TXF-AH';
+      const title = displaySymbol(symbol);
 
       const editBar = state.editMode ? `
         <div class="edit-controls">
-          <button class="ctrl-btn" type="button" data-hero-action="up" data-symbol="${symbol}" ${idx === 0 ? 'disabled' : ''}>↑ 上移</button>
-          <button class="ctrl-btn" type="button" data-hero-action="down" data-symbol="${symbol}" ${idx === state.heroSymbols.length - 1 ? 'disabled' : ''}>↓ 下移</button>
-          <button class="ctrl-btn danger" type="button" data-hero-action="remove" data-symbol="${symbol}">移除</button>
+          <button class="ctrl-btn" type="button" data-hero-action="up" data-symbol="${escapeHtml(symbol)}" ${idx === 0 ? 'disabled' : ''}>↑ 上移</button>
+          <button class="ctrl-btn" type="button" data-hero-action="down" data-symbol="${escapeHtml(symbol)}" ${idx === state.heroSymbols.length - 1 ? 'disabled' : ''}>↓ 下移</button>
+          <button class="ctrl-btn danger" type="button" data-hero-action="remove" data-symbol="${escapeHtml(symbol)}">移除</button>
         </div>
       ` : '';
 
       if (isTxf) {
-        const title = symbol === 'TXF-AH' ? '台指夜盤' : '台指日盤';
         if (!q || q.price == null) {
           return `
             <article class="hero-card">
@@ -593,7 +598,7 @@
             <div class="hero-top-line">
               <div class="hero-title-group">
                 <span class="symbol-title">${title}</span>
-                <span class="badge">${q.contract || '近月'}</span>
+                <span class="badge">${escapeHtml(q.contract || '近月')}</span>
               </div>
               <div class="price-main">${formatNumber(q.price, 0)}</div>
             </div>
@@ -614,7 +619,7 @@
           <article class="hero-card">
             <div class="hero-top-line">
               <div class="hero-title-group">
-                <span class="symbol-title">${symbol}</span>
+                <span class="symbol-title">${escapeHtml(title)}</span>
                 <span class="badge">${marketLabel(market)}</span>
               </div>
               <div class="price-main">--</div>
@@ -626,9 +631,12 @@
 
       const dClass = dirClass(est?.displayChangePct);
       const ccy = q.currency || cfg?.currency || 'USD';
-      const twdPrice = state.settings.showTwd ? convertToTwd(est.displayPrice, ccy) : null;
+      const ccySym = currencySymbol(ccy, symbol);
+      const twdPrice = state.settings.showTwd && !isPointsQuote(symbol, ccy)
+        ? convertToTwd(est.displayPrice, ccy)
+        : null;
       const metaParts = [];
-      if (est.isEstimated) metaParts.push(`官方 ${currencySymbol(ccy)}${formatNumber(q.price)}`);
+      if (est.isEstimated) metaParts.push(`官方 ${ccySym}${formatNumber(q.price)}`);
       else if (q.session && q.session !== '盤中') metaParts.push(q.session);
       if (twdPrice) metaParts.push(`≈NT$${formatNumber(twdPrice, 0)}`);
 
@@ -636,13 +644,13 @@
         <article class="hero-card">
           <div class="hero-top-line">
             <div class="hero-title-group">
-              <span class="symbol-title">${symbol}</span>
-              <span class="badge">${est.isEstimated ? '推算' : (q.session && q.session !== '盤中' ? q.session : ccy)}</span>
+              <span class="symbol-title">${escapeHtml(title)}</span>
+              <span class="badge">${est.isEstimated ? '推算' : (q.session && q.session !== '盤中' ? q.session : (isPointsQuote(symbol, ccy) ? '指數' : ccy))}</span>
             </div>
-            <div class="price-main"><span class="price-currency">${currencySymbol(ccy)}</span>${formatNumber(est.displayPrice)}</div>
+            <div class="price-main"><span class="price-currency">${ccySym}</span>${formatNumber(est.displayPrice)}</div>
           </div>
           <div class="hero-bottom-line">
-            <span class="hero-meta-text">${metaParts.join(' · ') || q.name || symbol}</span>
+            <span class="hero-meta-text">${escapeHtml(metaParts.join(' · ') || q.name || title)}</span>
             <span class="change-pill ${dClass}">${formatSigned(est.displayChange)} (${formatSigned(est.displayChangePct, 2, '%')})</span>
           </div>
           ${editBar}
@@ -653,32 +661,30 @@
 
   function renderCustomListsBar() {
     const active = getActiveList();
-    const pills = state.lists.map((list) => `
+    el.customListsBar.innerHTML = state.lists.map((list) => `
       <button
         class="list-pill ${list.id === active.id ? 'active' : ''}"
         type="button"
         role="tab"
         aria-selected="${list.id === active.id}"
-        data-list-id="${list.id}"
+        data-list-id="${escapeHtml(list.id)}"
       >
-        <span>${list.name}</span>
+        <span>${escapeHtml(list.name)}</span>
         <span class="list-count">${list.items.length}</span>
       </button>
     `).join('');
-
-    el.customListsBar.innerHTML = `${pills}<button class="list-pill add-list-pill" type="button" data-action="new-list">＋</button>`;
   }
 
   function renderListManager() {
     el.listManager.innerHTML = state.lists.map((list) => `
       <div class="list-manager-row">
         <div class="list-manager-info">
-          <div class="list-manager-name">${list.name}</div>
+          <div class="list-manager-name">${escapeHtml(list.name)}</div>
           <div class="list-manager-sub">${list.items.length} 檔標的</div>
         </div>
         <div class="row-actions">
-          <button class="mini-btn" type="button" data-list-action="rename" data-list-id="${list.id}">改名</button>
-          ${state.lists.length > 1 ? `<button class="mini-btn danger" type="button" data-list-action="delete" data-list-id="${list.id}">刪除</button>` : ''}
+          <button class="ctrl-btn" type="button" data-list-action="rename" data-list-id="${escapeHtml(list.id)}">改名</button>
+          ${state.lists.length > 1 ? `<button class="ctrl-btn danger" type="button" data-list-action="delete" data-list-id="${escapeHtml(list.id)}">刪除</button>` : ''}
         </div>
       </div>
     `).join('');
@@ -690,7 +696,7 @@
     const items = activeList.items;
 
     if (items.length === 0) {
-      el.watchlist.innerHTML = `<div class="empty-state">「${activeList.name}」目前沒有標的，點上方「＋ 標的」加入。</div>`;
+      el.watchlist.innerHTML = `<div class="empty-state">「${escapeHtml(activeList.name)}」目前沒有標的，點上方「＋ 標的」加入。</div>`;
       return;
     }
 
@@ -703,11 +709,13 @@
 
       const price = est ? est.displayPrice : q?.price;
       const changePct = est ? est.displayChangePct : q?.changePct;
-      const change = est ? est.displayChange : q?.change;
-      const ccy = q?.currency || (market === 'EU' ? 'EUR' : market === 'TW' ? 'PTS' : 'USD');
+      const ccy = q?.currency || (market === 'EU' ? 'EUR' : market === 'TW' ? (sym === 'TXF-AH' ? 'PTS' : 'TWD') : 'USD');
+      const ccySym = currencySymbol(ccy, sym);
       const dClass = dirClass(changePct);
-      const digits = ccy === 'PTS' ? 0 : 2;
-      const twdPrice = state.settings.showTwd && price != null ? convertToTwd(price, ccy) : null;
+      const digits = sym === 'TXF-AH' ? 0 : 2;
+      const twdPrice = state.settings.showTwd && price != null && !isPointsQuote(sym, ccy)
+        ? convertToTwd(price, ccy)
+        : null;
       const isPinned = state.heroSymbols.includes(sym);
 
       let holdingLine = '';
@@ -716,7 +724,7 @@
         const pnl = holding.cost > 0 ? mv - holding.cost * holding.shares : null;
         holdingLine = `
           <div class="quote-holding-line">
-            <span>持股 ${holding.shares} 股 · 市值 ${currencySymbol(ccy)}${formatNumber(mv)}</span>
+            <span>持股 ${holding.shares} 股 · 市值 ${ccySym}${formatNumber(mv)}</span>
             ${pnl !== null ? `<span>損益 ${formatSigned(pnl)}</span>` : ''}
           </div>
         `;
@@ -724,28 +732,28 @@
 
       const editBar = state.editMode ? `
         <div class="edit-controls">
-          <button class="ctrl-btn" type="button" data-action="move-up" data-symbol="${sym}" ${idx === 0 ? 'disabled' : ''}>↑</button>
-          <button class="ctrl-btn" type="button" data-action="move-down" data-symbol="${sym}" ${idx === items.length - 1 ? 'disabled' : ''}>↓</button>
-          <button class="ctrl-btn ${isPinned ? 'pinned' : ''}" type="button" data-action="pin" data-symbol="${sym}">${isPinned ? '★ 看板' : '☆ 看板'}</button>
-          <button class="ctrl-btn danger" type="button" data-action="remove" data-symbol="${sym}">移除</button>
+          <button class="ctrl-btn" type="button" data-action="move-up" data-symbol="${escapeHtml(sym)}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button class="ctrl-btn" type="button" data-action="move-down" data-symbol="${escapeHtml(sym)}" ${idx === items.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="ctrl-btn ${isPinned ? 'pinned' : ''}" type="button" data-action="pin" data-symbol="${escapeHtml(sym)}">${isPinned ? '★ 看板' : '☆ 看板'}</button>
+          <button class="ctrl-btn danger" type="button" data-action="remove" data-symbol="${escapeHtml(sym)}">移除</button>
         </div>
       ` : '';
 
       return `
-        <div class="quote-row" data-symbol="${sym}">
-          <div class="quote-main-tap" data-action="holding" data-symbol="${sym}">
+        <div class="quote-row" data-symbol="${escapeHtml(sym)}">
+          <div class="quote-main-tap" data-action="holding" data-symbol="${escapeHtml(sym)}">
             <div class="quote-left">
               <div class="quote-sym-line">
-                <span class="quote-sym">${sym === 'TXF-AH' ? '台指夜盤' : sym === 'TXF' ? '台指日盤' : sym}</span>
+                <span class="quote-sym">${escapeHtml(displaySymbol(sym))}</span>
                 ${est?.isEstimated ? '<span class="market-tag">推算</span>' : ''}
-                ${q?.session && q.session !== '盤中' ? `<span class="market-tag">${q.session}</span>` : ''}
+                ${q?.session && q.session !== '盤中' ? `<span class="market-tag">${escapeHtml(q.session)}</span>` : ''}
               </div>
-              <div class="quote-name">${item.name || q?.name || sym}</div>
+              <div class="quote-name">${escapeHtml(item.name || q?.name || sym)}</div>
             </div>
 
             <div class="quote-right">
               <div class="quote-price">
-                ${price != null ? `${currencySymbol(ccy)}${formatNumber(price, digits)}` : '--'}
+                ${price != null ? `${ccySym}${formatNumber(price, digits)}` : '--'}
               </div>
               <div class="quote-change-row">
                 ${twdPrice ? `<span class="quote-twd">≈NT$${formatNumber(twdPrice, 0)}</span>` : ''}
@@ -786,7 +794,7 @@
       ...state.heroSymbols,
       ...allListSymbols,
       'SPY', 'QQQM', 'QQQ', 'ES=F', 'NQ=F',
-      'TXF-AH', 'TXF', '^TWII',
+      'TXF-AH', '^TWII',
       'TWD=X', 'EURUSD=X', 'GBPUSD=X'
     ]);
     return Array.from(set);
@@ -887,7 +895,7 @@
 
   function openHoldingModal(symbol) {
     const current = state.holdings[symbol] || { shares: '', cost: '' };
-    el.holdingTitle.textContent = `${symbol} 持股試算`;
+    el.holdingTitle.textContent = `${displaySymbol(symbol)} 持股試算`;
     el.holdingSymbol.value = symbol;
     el.holdingShares.value = current.shares || '';
     el.holdingCost.value = current.cost || '';
@@ -1067,13 +1075,6 @@
     });
 
     el.customListsBar.addEventListener('click', (e) => {
-      const addBtn = e.target.closest('button[data-action="new-list"]');
-      if (addBtn) {
-        renderListManager();
-        el.listModal.hidden = false;
-        el.newListNameInput.focus();
-        return;
-      }
       const pill = e.target.closest('button[data-list-id]');
       if (!pill) return;
       state.activeListId = pill.dataset.listId;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'etf-quote-pwa-v7';
+const CACHE_NAME = 'etf-quote-pwa-v8';
 const APP_SHELL = [
   './',
   './index.html',
@@ -36,39 +36,16 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // 報價資料與外部 API 一律採 Network-First，離線時才回退快取
-  if (
-    url.pathname.endsWith('/quotes.json') ||
-    url.origin !== self.location.origin
-  ) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok && url.origin === self.location.origin) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request))
-    );
-    return;
-  }
-
-  // App Shell 採 Stale-While-Revalidate，開啟秒開且背景自動更新
+  // 全部資源改為 Network-First：有網路立即載入最新版，離線時自動回退本機快取
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok && url.origin === self.location.origin) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });

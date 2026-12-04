@@ -268,10 +268,6 @@ def main() -> None:
     if txf_night:
         quotes["TXF-AH"] = txf_night
 
-    txf_day = fetch_taifex_txf("0", "TXF", "臺股期貨")
-    if txf_day:
-        quotes["TXF"] = txf_day
-
     fx = {
         "USD_TWD": quotes.get("TWD=X", {}).get("price"),
         "EUR_USD": quotes.get("EURUSD=X", {}).get("price"),

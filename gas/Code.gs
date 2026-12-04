@@ -20,8 +20,7 @@ function doGet(e) {
     .slice(0, 50);
 
   var needTxfNight = symbols.indexOf('TXF-AH') !== -1;
-  var needTxfDay = symbols.indexOf('TXF') !== -1;
-  var yahooSymbols = symbols.filter(function (s) { return s !== 'TXF-AH' && s !== 'TXF'; });
+  var yahooSymbols = symbols.filter(function (s) { return s !== 'TXF-AH'; });
 
   var requests = yahooSymbols.map(function (sym) {
     return {
@@ -106,10 +105,6 @@ function doGet(e) {
   if (needTxfNight) {
     var txfAh = fetchTaifexTxf_('1', 'TXF-AH');
     if (txfAh) quotes['TXF-AH'] = txfAh;
-  }
-  if (needTxfDay) {
-    var txfDay = fetchTaifexTxf_('0', 'TXF');
-    if (txfDay) quotes['TXF'] = txfDay;
   }
 
   var payload = {
