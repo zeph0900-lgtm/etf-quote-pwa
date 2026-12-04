@@ -112,7 +112,7 @@
     },
     'XNAS.L': {
       name: 'Xtrackers NASDAQ 100 UCITS ETF (USD)',
-      primaryProxy: 'QQQM',
+      primaryProxy: 'QQQ',
       futuresProxy: 'NQ=F',
       currency: 'USD',
       market: 'UK'
@@ -133,14 +133,14 @@
     },
     'CNDX.L': {
       name: 'iShares NASDAQ 100 UCITS ETF (USD)',
-      primaryProxy: 'QQQM',
+      primaryProxy: 'QQQ',
       futuresProxy: 'NQ=F',
       currency: 'USD',
       market: 'UK'
     },
     'EQQU.L': {
       name: 'Invesco EQQQ NASDAQ-100 UCITS (USD)',
-      primaryProxy: 'QQQM',
+      primaryProxy: 'QQQ',
       futuresProxy: 'NQ=F',
       currency: 'USD',
       market: 'UK'
@@ -549,6 +549,7 @@
     if (
       futures &&
       futures.price != null &&
+      !(primary && primary.wsLive) &&
       (!proxy || (futures.timestamp && (!proxy.timestamp || futures.timestamp > proxy.timestamp + 60)))
     ) {
       proxy = futures;
@@ -928,7 +929,7 @@
     const filtered = [];
     for (const sym of allNeeded) {
       const existing = state.quotes[sym];
-      if (sym.endsWith('.L') && existing && existing.price != null) {
+      if (PROXY_MAP[sym] && existing && existing.price != null) {
         continue;
       }
       if (skipWsUs && state.wsSubscribed.has(sym) && existing && existing.prevClose != null) {
@@ -1102,7 +1103,7 @@
   // ========== Finnhub WebSocket 美股逐筆即時推播（與輪詢並行） ==========
   function getUsWsSymbols() {
     const activeItems = getActiveList().items.map((w) => w.symbol);
-    const candidates = new Set(['SPY', 'QQQM', 'VT', ...state.heroSymbols, ...activeItems]);
+    const candidates = new Set(['SPY', 'QQQ', 'QQQM', 'VT', ...state.heroSymbols, ...activeItems]);
     // 僅訂閱美股純英文代號（排除 .L / .TW / .TWO / 期貨 =F / 指數 ^ / 台指 TXF-AH）
     return Array.from(candidates)
       .filter((s) => /^[A-Z]{1,5}(\.[A-Z])?$/.test(s) && !s.endsWith('.L'))
