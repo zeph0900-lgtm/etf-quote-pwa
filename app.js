@@ -353,12 +353,9 @@
     return '美股 US';
   }
 
-  function currencySymbol(ccy, symbol = '') {
-    if (isPointsQuote(symbol, ccy) || ccy === 'TWD') return '';
-    if (ccy === 'EUR') return '€';
-    if (ccy === 'GBP') return '£';
-    if (ccy === 'GBp' || ccy === 'GBX') return 'p';
-    return '$';
+  function currencySymbol() {
+    // 全部市場股價統一以純數字顯示，右側對齊最乾淨（外幣另於下方顯示 ≈NT$ 換算）
+    return '';
   }
 
   function formatNumber(val, digits = 2) {
