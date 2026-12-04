@@ -159,6 +159,19 @@
             id="gasUrlInput"
             placeholder="https://script.google.com/macros/s/.../exec"
           />
+          <div class="quota-box" id="quotaBox">
+            <div class="quota-head">
+              <span>今日估算額度</span>
+              <strong id="quotaText">0 / 20,000 (0%)</strong>
+            </div>
+            <div class="quota-track">
+              <div class="quota-fill" id="quotaFill" style="width:0%"></div>
+            </div>
+            <div class="quota-foot">
+              <span id="quotaEstimate">每次約 -- 檔 · 鎖屏不扣額度</span>
+              <button class="text-btn" id="resetQuotaBtn" type="button">歸零</button>
+            </div>
+          </div>
           <div class="inline-actions">
             <button class="secondary-btn" id="copyGasCodeBtn" type="button">一鍵複製轉發程式碼 (Code.gs)</button>
           </div>

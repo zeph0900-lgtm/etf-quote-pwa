@@ -7,8 +7,11 @@
     activeListId: 'etf_pwa_active_list_v5',
     heroSymbols: 'etf_pwa_hero_symbols_v1',
     holdings: 'etf_pwa_holdings_v1',
-    cache: 'etf_pwa_quote_cache_v1'
+    cache: 'etf_pwa_quote_cache_v1',
+    quota: 'etf_pwa_gas_quota_v1'
   };
+
+  const GAS_DAILY_LIMIT = 20000;
 
   // 核心 UCITS ETF 與美股即時推算對應表
   const PROXY_MAP = {
@@ -186,6 +189,10 @@
     providerSelect: document.getElementById('providerSelect'),
     gasUrlField: document.getElementById('gasUrlField'),
     gasUrlInput: document.getElementById('gasUrlInput'),
+    quotaText: document.getElementById('quotaText'),
+    quotaFill: document.getElementById('quotaFill'),
+    quotaEstimate: document.getElementById('quotaEstimate'),
+    resetQuotaBtn: document.getElementById('resetQuotaBtn'),
     copyGasCodeBtn: document.getElementById('copyGasCodeBtn'),
     intervalSelect: document.getElementById('intervalSelect'),
     colorSchemeSelect: document.getElementById('colorSchemeSelect'),
@@ -831,18 +838,65 @@
     ingestPayload(data, 'cloud', 'GitHub 雲端報價');
   }
 
+  function getTodayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function loadTodayQuota() {
+    const today = getTodayKey();
+    const saved = loadJSON(STORAGE_KEYS.quota, { date: today, used: 0 });
+    if (saved.date !== today) {
+      const fresh = { date: today, used: 0 };
+      saveJSON(STORAGE_KEYS.quota, fresh);
+      return fresh;
+    }
+    return saved;
+  }
+
+  function recordGasUsage(count) {
+    const q = loadTodayQuota();
+    q.used = (Number(q.used) || 0) + count;
+    saveJSON(STORAGE_KEYS.quota, q);
+    if (!el.settingsModal.hidden) renderQuotaBox();
+  }
+
+  function renderQuotaBox() {
+    const q = loadTodayQuota();
+    const used = Number(q.used) || 0;
+    const pct = Math.min(100, (used / GAS_DAILY_LIMIT) * 100);
+    const perCall = collectRequestedSymbols().length;
+    const intervalMs = Number(el.intervalSelect.value || state.settings.intervalMs || 0);
+
+    el.quotaText.textContent = `${used.toLocaleString('en-US')} / ${GAS_DAILY_LIMIT.toLocaleString('en-US')} (${pct.toFixed(1)}%)`;
+    el.quotaFill.style.width = `${pct.toFixed(1)}%`;
+    el.quotaFill.classList.toggle('warn', pct >= 70 && pct < 90);
+    el.quotaFill.classList.toggle('danger', pct >= 90);
+
+    if (intervalMs > 0 && perCall > 0) {
+      const remaining = Math.max(0, GAS_DAILY_LIMIT - used);
+      const callsPerHour = (3600000 / intervalMs) * perCall;
+      const hoursLeft = remaining / callsPerHour;
+      el.quotaEstimate.textContent = `目前每次約 ${perCall} 檔 · 剩餘約可連續盯盤 ${hoursLeft.toFixed(1)} 小時（鎖屏不扣）`;
+    } else {
+      el.quotaEstimate.textContent = `目前每次約 ${perCall} 檔 · 手動刷新模式`;
+    }
+  }
+
   async function fetchFromGas() {
     const baseUrl = (state.settings.gasUrl || '').trim();
     if (!baseUrl) {
       showToast('尚未填寫 Google Apps Script 網址，先改用 GitHub 雲端報價');
       return fetchFromGitHubJson();
     }
-    const symbols = collectRequestedSymbols().join(',');
+    const symList = collectRequestedSymbols();
+    const symbols = symList.join(',');
     const sep = baseUrl.includes('?') ? '&' : '?';
     const url = `${baseUrl}${sep}symbols=${encodeURIComponent(symbols)}`;
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
     const data = await res.json();
+    recordGasUsage(symList.length);
     ingestPayload(data, 'live', '即時轉發連線中');
   }
 
@@ -886,6 +940,7 @@
     el.colorSchemeSelect.value = state.settings.colorScheme;
     el.showTwdCheckbox.checked = Boolean(state.settings.showTwd);
     toggleProviderFields();
+    renderQuotaBox();
   }
 
   function toggleProviderFields() {
@@ -947,6 +1002,13 @@
     });
 
     el.providerSelect.addEventListener('change', toggleProviderFields);
+    el.intervalSelect.addEventListener('change', renderQuotaBox);
+
+    el.resetQuotaBtn.addEventListener('click', () => {
+      saveJSON(STORAGE_KEYS.quota, { date: getTodayKey(), used: 0 });
+      renderQuotaBox();
+      showToast('已歸零今日額度計數');
+    });
 
     el.manageHeroBtn.addEventListener('click', () => {
       renderHeroManager();
