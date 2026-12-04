@@ -194,6 +194,7 @@
   const DEFAULT_SETTINGS = {
     provider: 'github', // 'github' | 'gas'
     gasUrl: '',
+    finnhubKey: '',
     intervalMs: 60000,
     theme: 'dark', // 'dark' | 'light'
     colorScheme: 'us', // 'us' | 'tw'
@@ -217,7 +218,12 @@
     meta: { generatedAt: null, sourceLabel: '載入中...' },
     editMode: false,
     timerId: null,
-    loading: false
+    loading: false,
+    ws: null,
+    wsConnected: false,
+    wsSubscribed: new Set(),
+    wsReconnectTimer: null,
+    wsRenderTimer: null
   };
 
   function getActiveList() {
@@ -279,6 +285,7 @@
     quotaEstimate: document.getElementById('quotaEstimate'),
     resetQuotaBtn: document.getElementById('resetQuotaBtn'),
     copyGasCodeBtn: document.getElementById('copyGasCodeBtn'),
+    finnhubKeyInput: document.getElementById('finnhubKeyInput'),
     intervalSelect: document.getElementById('intervalSelect'),
     colorSchemeSelect: document.getElementById('colorSchemeSelect'),
     showTwdCheckbox: document.getElementById('showTwdCheckbox'),
@@ -864,8 +871,9 @@
   }
 
   function renderHeaderStatus(statusType, summaryText) {
-    el.statusDot.className = `status-dot ${statusType}`;
-    el.sourceSummary.textContent = summaryText;
+    el.statusDot.className = `status-dot ${state.wsConnected ? 'live' : statusType}`;
+    const wsTag = state.wsConnected ? ' ＋ 美股即時推播' : '';
+    el.sourceSummary.textContent = `${summaryText}${wsTag}`;
     el.lastUpdate.textContent = state.meta.generatedAt
       ? `資料時間 ${formatTime(state.meta.generatedAt)}`
       : `更新 ${formatTime(Date.now())}`;
@@ -894,7 +902,32 @@
 
   function ingestPayload(payload, statusType, label) {
     if (!payload || !payload.quotes) return;
-    state.quotes = { ...state.quotes, ...payload.quotes };
+    for (const [sym, incoming] of Object.entries(payload.quotes)) {
+      const existing = state.quotes[sym];
+      // 若 WebSocket 剛收到比輪詢更新的逐筆成交價，保留最新價並合併基本欄位與時間序列
+      if (
+        existing &&
+        existing.wsLive &&
+        existing.timestamp &&
+        incoming.timestamp &&
+        existing.timestamp > incoming.timestamp
+      ) {
+        const prev = incoming.prevClose || existing.prevClose || existing.price;
+        const chg = existing.price - prev;
+        const chgPct = prev > 0 ? (chg / prev) * 100 : 0;
+        state.quotes[sym] = {
+          ...incoming,
+          price: existing.price,
+          prevClose: prev,
+          change: chg,
+          changePct: chgPct,
+          timestamp: existing.timestamp,
+          wsLive: true
+        };
+      } else {
+        state.quotes[sym] = incoming;
+      }
+    }
 
     // 更新匯率
     if (payload.fx) {
@@ -1008,6 +1041,142 @@
     }
   }
 
+  // ========== Finnhub WebSocket 美股逐筆即時推播（與輪詢並行） ==========
+  function getUsWsSymbols() {
+    const activeItems = getActiveList().items.map((w) => w.symbol);
+    const candidates = new Set(['SPY', 'QQQM', ...state.heroSymbols, ...activeItems]);
+    // 僅訂閱美股純英文代號（排除 .L / .TW / .TWO / 期貨 =F / 指數 ^ / 台指 TXF-AH）
+    return Array.from(candidates)
+      .filter((s) => /^[A-Z]{1,5}(\.[A-Z])?$/.test(s) && !s.endsWith('.L'))
+      .slice(0, 50);
+  }
+
+  function closeFinnhubWs() {
+    clearTimeout(state.wsReconnectTimer);
+    state.wsReconnectTimer = null;
+    if (state.ws) {
+      try {
+        state.ws.onclose = null;
+        state.ws.onerror = null;
+        state.ws.onmessage = null;
+        state.ws.close();
+      } catch {
+        // 忽略關閉錯誤
+      }
+      state.ws = null;
+    }
+    state.wsConnected = false;
+    state.wsSubscribed.clear();
+  }
+
+  function syncFinnhubSubscriptions() {
+    if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+    const desired = new Set(getUsWsSymbols());
+    for (const oldSym of state.wsSubscribed) {
+      if (!desired.has(oldSym)) {
+        state.ws.send(JSON.stringify({ type: 'unsubscribe', symbol: oldSym }));
+        state.wsSubscribed.delete(oldSym);
+      }
+    }
+    for (const sym of desired) {
+      if (!state.wsSubscribed.has(sym)) {
+        state.ws.send(JSON.stringify({ type: 'subscribe', symbol: sym }));
+        state.wsSubscribed.add(sym);
+      }
+    }
+  }
+
+  function connectFinnhubWs() {
+    const key = (state.settings.finnhubKey || '').trim();
+    closeFinnhubWs();
+    if (!key || document.hidden) {
+      if (state.meta.sourceLabel) {
+        renderHeaderStatus(state.settings.provider === 'gas' ? 'live' : 'cloud', state.meta.sourceLabel);
+      }
+      return;
+    }
+
+    try {
+      const ws = new WebSocket(`wss://ws.finnhub.io?token=${encodeURIComponent(key)}`);
+      state.ws = ws;
+
+      ws.onopen = () => {
+        state.wsConnected = true;
+        syncFinnhubSubscriptions();
+        renderHeaderStatus('live', state.meta.sourceLabel || '即時連線');
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type !== 'trade' || !Array.isArray(msg.data)) return;
+
+          let changed = false;
+          for (const trade of msg.data) {
+            const sym = trade.s;
+            const p = Number(trade.p);
+            const tSec = Math.floor(Number(trade.t) / 1000);
+            if (!sym || Number.isNaN(p) || p <= 0) continue;
+
+            const existing = state.quotes[sym] || {
+              symbol: sym,
+              name: sym,
+              currency: 'USD',
+              prevClose: p,
+              series: []
+            };
+            const prev = existing.prevClose || p;
+            const chg = p - prev;
+            const chgPct = prev > 0 ? (chg / prev) * 100 : 0;
+
+            state.quotes[sym] = {
+              ...existing,
+              price: p,
+              change: chg,
+              changePct: chgPct,
+              timestamp: tSec,
+              session: '盤中',
+              wsLive: true
+            };
+            changed = true;
+          }
+
+          if (changed) {
+            state.meta.generatedAt = new Date().toISOString();
+            if (!state.wsRenderTimer) {
+              state.wsRenderTimer = setTimeout(() => {
+                state.wsRenderTimer = null;
+                el.lastUpdate.textContent = `資料時間 ${formatTime(state.meta.generatedAt)}`;
+                renderHeroCards();
+                renderWatchlist();
+              }, 250);
+            }
+          }
+        } catch {
+          // 忽略單筆解析錯誤
+        }
+      };
+
+      ws.onerror = () => {
+        // 由 onclose 統一處理重連
+      };
+
+      ws.onclose = () => {
+        state.wsConnected = false;
+        state.ws = null;
+        state.wsSubscribed.clear();
+        if (state.meta.sourceLabel) {
+          renderHeaderStatus(state.settings.provider === 'gas' ? 'live' : 'cloud', state.meta.sourceLabel);
+        }
+        if (!document.hidden && (state.settings.finnhubKey || '').trim()) {
+          state.wsReconnectTimer = setTimeout(connectFinnhubWs, 5000);
+        }
+      };
+    } catch {
+      state.wsConnected = false;
+    }
+  }
+
   function scheduleAutoRefresh() {
     if (state.timerId) clearInterval(state.timerId);
     const ms = Number(state.settings.intervalMs || 0);
@@ -1022,6 +1191,7 @@
     el.themeSelect.value = state.settings.theme === 'light' ? 'light' : 'dark';
     el.providerSelect.value = state.settings.provider === 'gas' ? 'gas' : 'github';
     el.gasUrlInput.value = state.settings.gasUrl || '';
+    el.finnhubKeyInput.value = state.settings.finnhubKey || '';
     el.intervalSelect.value = String(state.settings.intervalMs);
     el.colorSchemeSelect.value = state.settings.colorScheme;
     el.showTwdCheckbox.checked = Boolean(state.settings.showTwd);
@@ -1122,6 +1292,7 @@
       el.newHeroSymbolInput.value = '';
       renderHeroManager();
       renderAll();
+      syncFinnhubSubscriptions();
       showToast(`已加入 ${sym} 至核心看板`);
       refreshQuotes(false);
     });
@@ -1155,6 +1326,7 @@
         theme: el.themeSelect.value,
         provider: el.providerSelect.value,
         gasUrl: el.gasUrlInput.value.trim(),
+        finnhubKey: el.finnhubKeyInput.value.trim(),
         intervalMs: Number(el.intervalSelect.value),
         colorScheme: el.colorSchemeSelect.value,
         showTwd: el.showTwdCheckbox.checked
@@ -1163,6 +1335,7 @@
       el.settingsModal.hidden = true;
       applyColorScheme();
       scheduleAutoRefresh();
+      connectFinnhubWs();
       refreshQuotes(true);
     });
 
@@ -1200,6 +1373,7 @@
       syncSettingsForm();
       applyColorScheme();
       scheduleAutoRefresh();
+      connectFinnhubWs();
       renderAll();
       refreshQuotes(false);
     };
@@ -1313,6 +1487,7 @@
       activeList.items.push({ symbol: sym, name: customName || dictName || state.quotes[sym]?.name || sym });
       saveLists();
       renderWatchlist();
+      syncFinnhubSubscriptions();
       showToast(`已加入 ${displaySymbol(sym)} 至「${activeList.name}」`);
       refreshQuotes(false);
     };
@@ -1399,6 +1574,7 @@
       state.activeListId = pill.dataset.listId;
       saveLists();
       renderWatchlist();
+      syncFinnhubSubscriptions();
       if (state.settings.provider === 'gas') {
         refreshQuotes(false);
       }
@@ -1556,9 +1732,12 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
+      if (document.hidden) {
+        closeFinnhubWs();
+      } else {
         updateMarketStatusPills();
         refreshQuotes(false);
+        connectFinnhubWs();
       }
     });
   }
@@ -1589,6 +1768,7 @@
     registerServiceWorker();
     refreshQuotes(false);
     scheduleAutoRefresh();
+    connectFinnhubWs();
     setInterval(updateMarketStatusPills, 60000);
   }
 

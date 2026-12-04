@@ -169,6 +169,19 @@
         </div>
 
         <div class="field">
+          <label for="finnhubKeyInput">美股逐筆即時推播（Finnhub API Key・選填）</label>
+          <input
+            type="password"
+            id="finnhubKeyInput"
+            placeholder="貼上免費 Finnhub API Key（可與上方並行）"
+            autocomplete="off"
+          />
+          <p class="hint">
+            免費申請：前往 <code>finnhub.io</code> 註冊取得 API Key 貼上即可，美股盤中會透過 WebSocket 每秒即時跳動（同步帶動 CSPX / XNAS 推算價），且<strong>不消耗</strong> Google 每日額度。
+          </p>
+        </div>
+
+        <div class="field">
           <label for="intervalSelect">自動更新間隔</label>
           <select id="intervalSelect">
             <option value="5000">每 5 秒（秒級即時）</option>
