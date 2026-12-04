@@ -449,8 +449,7 @@
       return Boolean(z && isWeekday(z.weekday) && z.mins >= openMin && z.mins <= closeMin);
     };
 
-    const ukOpen = inRange('Europe/London', 8 * 60, 16 * 60 + 30);
-    const euOpen = inRange('Europe/Berlin', 9 * 60, 17 * 60 + 30);
+    const euOpen = inRange('Europe/London', 8 * 60, 16 * 60 + 30);
 
     // 美股時段（美東時間）：盤前 04:00-09:29、盤中 09:30-16:00、盤後 16:01-20:00、延長夜盤（週日-週四 20:01 至 隔日 03:59）
     const usTime = getZonedTime('America/New_York');
@@ -498,10 +497,7 @@
     el.marketBar.querySelectorAll('.market-pill').forEach((pill) => {
       const m = pill.dataset.market;
       pill.classList.remove('open', 'extended');
-      if (m === 'UK') {
-        if (ukOpen) pill.classList.add('open');
-        pill.textContent = ukOpen ? '英股●' : '英股';
-      } else if (m === 'EU') {
+      if (m === 'EU') {
         if (euOpen) pill.classList.add('open');
         pill.textContent = euOpen ? '歐股●' : '歐股';
       } else if (m === 'US') {

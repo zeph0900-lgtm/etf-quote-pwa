@@ -1,4 +1,4 @@
-const CACHE_NAME = 'etf-quote-pwa-v15';
+const CACHE_NAME = 'etf-quote-pwa-v16';
 const APP_SHELL = [
   './',
   './index.html',
