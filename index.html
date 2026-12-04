@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=25" />
+  <link rel="stylesheet" href="./styles.css?v=26" />
 </head>
 <body class="scheme-us theme-dark">
   <header class="topbar">
@@ -78,6 +78,16 @@
         </p>
       </form>
 
+      <div class="portfolio-bar" id="portfolioBar" hidden></div>
+
+      <div class="list-header-bar" id="listHeaderBar">
+        <span class="lh-col-left">名稱 / 代號</span>
+        <div class="lh-col-right">
+          <button class="sort-btn" type="button" data-sort="price">最新價</button>
+          <button class="sort-btn" type="button" data-sort="changePct">漲跌幅 ⇅</button>
+        </div>
+      </div>
+
       <div class="watchlist" id="watchlist"></div>
     </section>
   </main>
@@ -85,6 +95,7 @@
   <!-- 自訂核心看板面板 -->
   <div class="modal-backdrop" id="heroModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="heroModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <h2 id="heroModalTitle">自訂核心即時看板</h2>
         <button class="icon-btn square" id="closeHeroModalBtn" type="button" aria-label="關閉">✕</button>
@@ -111,8 +122,9 @@
   <!-- 設定面板 -->
   <div class="modal-backdrop" id="settingsModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
-        <h2 id="settingsTitle">報價與顯示設定 · v25</h2>
+        <h2 id="settingsTitle">報價與顯示設定 · v26</h2>
         <button class="icon-btn square" id="closeSettingsBtn" type="button" aria-label="關閉">✕</button>
       </div>
       <form class="modal-body" id="settingsForm">
@@ -222,6 +234,7 @@
   <!-- 管理清單面板 -->
   <div class="modal-backdrop" id="listModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="listModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <h2 id="listModalTitle">管理自建清單</h2>
         <button class="icon-btn square" id="closeListModalBtn" type="button" aria-label="關閉">✕</button>
@@ -245,6 +258,7 @@
   <!-- 個股看盤詳情與持股面板 -->
   <div class="modal-backdrop" id="holdingModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="holdingTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <div>
           <h2 id="holdingTitle">個股詳情</h2>
@@ -283,6 +297,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js?v=25"></script>
+  <script src="./app.js?v=26"></script>
 </body>
 </html>

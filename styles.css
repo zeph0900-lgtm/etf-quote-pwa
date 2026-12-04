@@ -652,6 +652,96 @@ input:focus, select:focus {
   color: var(--muted);
 }
 
+.portfolio-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.portfolio-bar[hidden] {
+  display: none;
+}
+
+.portfolio-mv {
+  color: var(--muted);
+}
+
+.portfolio-mv strong {
+  color: var(--text);
+  font-size: 0.84rem;
+}
+
+.list-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 6px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.lh-col-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sort-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.sort-btn.active {
+  color: var(--accent);
+}
+
+@keyframes flashUp {
+  0% { background-color: var(--up-bg); }
+  100% { background-color: transparent; }
+}
+
+@keyframes flashDown {
+  0% { background-color: var(--down-bg); }
+  100% { background-color: transparent; }
+}
+
+.tick-up {
+  animation: flashUp 0.55s ease-out;
+  border-radius: 6px;
+}
+
+.tick-down {
+  animation: flashDown 0.55s ease-out;
+  border-radius: 6px;
+}
+
+.sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  margin: 8px auto 0;
+  flex-shrink: 0;
+}
+
+@keyframes sheetSlideUp {
+  from { transform: translateY(24px); opacity: 0.5; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
 .watchlist {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -765,11 +855,12 @@ input:focus, select:focus {
   max-width: 500px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 18px 18px 14px 14px;
   overflow: hidden;
   max-height: 90dvh;
   display: flex;
   flex-direction: column;
+  animation: sheetSlideUp 0.18s ease-out;
 }
 
 .modal-header {
@@ -935,18 +1026,28 @@ input:focus, select:focus {
 }
 
 .detail-chart-box {
-  height: 76px;
   width: 100%;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 6px 8px;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .detail-chart-box svg {
   width: 100%;
-  height: 100%;
+  height: 68px;
   overflow: visible;
+}
+
+.detail-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.66rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .detail-stats {

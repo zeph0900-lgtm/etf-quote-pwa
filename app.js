@@ -224,6 +224,9 @@
     fx: { USD_TWD: null, EUR_USD: null, GBP_USD: null },
     meta: { generatedAt: null, sourceLabel: '載入中...' },
     editMode: false,
+    sortBy: 'default', // 'default' | 'changePct-desc' | 'changePct-asc' | 'price-desc' | 'price-asc'
+    lastRenderedPrices: {},
+    activeModal: null,
     timerId: null,
     loading: false,
     ws: null,
@@ -259,6 +262,8 @@
     marketBar: document.getElementById('marketBar'),
     heroGrid: document.getElementById('heroGrid'),
     customListsBar: document.getElementById('customListsBar'),
+    portfolioBar: document.getElementById('portfolioBar'),
+    listHeaderBar: document.getElementById('listHeaderBar'),
     watchlist: document.getElementById('watchlist'),
     refreshBtn: document.getElementById('refreshBtn'),
     editModeBtn: document.getElementById('editModeBtn'),
@@ -664,6 +669,46 @@
     `).join('');
   }
 
+  function getTickFlashClass(key, price) {
+    if (price == null) return '';
+    const prev = state.lastRenderedPrices[key];
+    state.lastRenderedPrices[key] = price;
+    if (prev == null || Math.abs(price - prev) < 1e-6) return '';
+    return price > prev ? 'tick-up' : 'tick-down';
+  }
+
+  function renderPortfolioSummary() {
+    let totalMv = 0;
+    let totalInvested = 0;
+    let count = 0;
+    for (const [sym, h] of Object.entries(state.holdings)) {
+      if (!h || !(h.shares > 0)) continue;
+      const q = state.quotes[sym];
+      const est = computeEstimatedQuote(sym);
+      const price = est ? est.displayPrice : q?.price;
+      if (price == null) continue;
+      const market = detectMarket(sym);
+      const ccy = q?.currency || (market === 'TW' ? 'TWD' : 'USD');
+      const unitTwd = ccy === 'TWD' ? price : convertToTwd(price, ccy);
+      if (unitTwd == null) continue;
+      totalMv += unitTwd * h.shares;
+      totalInvested += Number(h.investedTwd || 0);
+      count++;
+    }
+    if (count === 0) {
+      el.portfolioBar.hidden = true;
+      return;
+    }
+    const pnl = totalInvested > 0 ? totalMv - totalInvested : null;
+    const pnlPct = pnl != null ? (pnl / totalInvested) * 100 : null;
+    const dClass = dirClass(pnl);
+    el.portfolioBar.hidden = false;
+    el.portfolioBar.innerHTML = `
+      <span class="portfolio-mv">總市值 <strong>NT$${formatNumber(totalMv, 0)}</strong></span>
+      ${pnl != null ? `<span class="change-pill ${dClass}">${formatSigned(pnl, 0)} (${formatSigned(pnlPct, 2, '%')})</span>` : `<span class="portfolio-mv">${count} 檔持股</span>`}
+    `;
+  }
+
   function renderHeroCards() {
     el.heroGrid.innerHTML = state.heroSymbols.map((symbol, idx) => {
       const q = state.quotes[symbol];
@@ -750,6 +795,8 @@
       else if (q.session && q.session !== '盤中') metaParts.push(q.session);
       if (twdPrice) metaParts.push(`≈NT$${formatNumber(twdPrice, 0)}`);
 
+      const heroFlash = getTickFlashClass(`hero:${symbol}`, est.displayPrice);
+
       return `
         <article class="hero-card" data-open-detail="${escapeHtml(symbol)}" style="cursor:pointer;">
           <div class="hero-top-line">
@@ -757,7 +804,7 @@
               <span class="symbol-title">${escapeHtml(title)}</span>
               <span class="badge">${est.isEstimated ? '推算' : (q.session && q.session !== '盤中' ? q.session : (isPointsQuote(symbol, ccy) ? '指數' : ccy))}</span>
             </div>
-            <div class="price-main"><span class="price-currency">${ccySym}</span>${formatNumber(est.displayPrice, heroDigits)}</div>
+            <div class="price-main ${heroFlash}"><span class="price-currency">${ccySym}</span>${formatNumber(est.displayPrice, heroDigits)}</div>
           </div>
           <div class="hero-bottom-line">
             <span class="hero-meta-text">${escapeHtml(metaParts.join(' · ') || q.name || title)}</span>
@@ -802,8 +849,33 @@
 
   function renderWatchlist() {
     renderCustomListsBar();
+    renderPortfolioSummary();
     const activeList = getActiveList();
-    const items = activeList.items;
+    let items = [...activeList.items];
+
+    if (!state.editMode && state.sortBy !== 'default') {
+      const getVal = (sym, field) => {
+        const est = computeEstimatedQuote(sym);
+        const q = state.quotes[sym];
+        if (field === 'price') return est ? est.displayPrice : (q?.price ?? -Infinity);
+        return est ? est.displayChangePct : (q?.changePct ?? -Infinity);
+      };
+      const [field, dir] = state.sortBy.split('-');
+      items.sort((a, b) => {
+        const va = getVal(a.symbol, field);
+        const vb = getVal(b.symbol, field);
+        return dir === 'desc' ? vb - va : va - vb;
+      });
+    }
+
+    el.listHeaderBar.querySelectorAll('.sort-btn').forEach((btn) => {
+      const key = btn.dataset.sort;
+      const isDesc = state.sortBy === `${key}-desc`;
+      const isAsc = state.sortBy === `${key}-asc`;
+      btn.classList.toggle('active', isDesc || isAsc);
+      const label = key === 'price' ? '最新價' : '漲跌幅';
+      btn.textContent = isDesc ? `${label} ↓` : isAsc ? `${label} ↑` : `${label} ⇅`;
+    });
 
     if (items.length === 0) {
       el.watchlist.innerHTML = `<div class="empty-state">「${escapeHtml(activeList.name)}」目前沒有標的，點上方「＋ 標的」加入。</div>`;
@@ -866,7 +938,7 @@
             </div>
 
             <div class="quote-right">
-              <div class="quote-price">
+              <div class="quote-price ${getTickFlashClass(`list:${sym}`, price)}">
                 ${price != null ? `${ccySym}${formatNumber(price, digits)}` : '--'}
               </div>
               <div class="quote-change-row">
@@ -1312,12 +1384,21 @@
     const stroke = isUp === null ? '#94a3b8' : isUp ? 'var(--up)' : 'var(--down)';
     const refY = prevClose ? toY(prevClose).toFixed(1) : null;
 
+    const firstTs = Array.isArray(series[0]) ? formatTime(series[0][0]).slice(0, 5) : '';
+    const lastTs = Array.isArray(series[series.length - 1]) ? formatTime(series[series.length - 1][0]).slice(0, 5) : '';
+
     return `
       <div class="detail-chart-box">
+        <div class="detail-chart-axis">
+          <span>高 ${formatNumber(max, 2)}</span>
+          <span>盤中分時（虛線為昨收）</span>
+          <span>低 ${formatNumber(min, 2)}</span>
+        </div>
         <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
           ${refY ? `<line x1="0" y1="${refY}" x2="${w}" y2="${refY}" stroke="#64748b" stroke-width="1" stroke-dasharray="4 3" opacity="0.65" />` : ''}
           <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}" />
         </svg>
+        ${firstTs && lastTs ? `<div class="detail-chart-axis"><span>${firstTs}</span><span>${lastTs}</span></div>` : ''}
       </div>
     `;
   }
@@ -1375,6 +1456,10 @@
       `;
     }
 
+    const ampPct = (q.high != null && q.low != null && q.prevClose > 0)
+      ? ((q.high - q.low) / q.prevClose) * 100
+      : null;
+
     el.detailOverview.innerHTML = `
       <div class="detail-price-box">
         <div>
@@ -1391,6 +1476,7 @@
         <div class="stat-cell"><span class="stat-label">今低</span><span class="stat-val">${formatNumber(q.low, isTxf ? 0 : 2)}</span></div>
         <div class="stat-cell"><span class="stat-label">昨收</span><span class="stat-val">${formatNumber(q.prevClose, isTxf ? 0 : 2)}</span></div>
         <div class="stat-cell"><span class="stat-label">成交量</span><span class="stat-val">${formatVolume(q.volume, isTxf)}</span></div>
+        ${ampPct != null ? `<div class="stat-cell"><span class="stat-label">今日振幅</span><span class="stat-val">${formatNumber(ampPct, 2)}%</span></div>` : ''}
         ${est?.isEstimated ? `
           <div class="stat-cell"><span class="stat-label">LSE 官方價</span><span class="stat-val">${formatNumber(q.price, 2)}</span></div>
           <div class="stat-cell"><span class="stat-label">連動 ${escapeHtml(est.proxySymbol || '')}</span><span class="stat-val">${formatNumber(est.proxyPrice, 2)}</span></div>
@@ -1398,6 +1484,32 @@
       </div>
       ${range52Html}
     `;
+  }
+
+  // 統一彈窗開關：整合手機返回手勢（popstate）關閉彈窗而不退出 App
+  function openModal(modalEl) {
+    if (!modalEl || !modalEl.hidden) return;
+    modalEl.hidden = false;
+    state.activeModal = modalEl;
+    try {
+      history.pushState({ modalOpen: true }, '');
+    } catch {
+      // 忽略歷史紀錄受限環境
+    }
+  }
+
+  function closeModal(modalEl, fromPopstate = false) {
+    const target = modalEl || state.activeModal;
+    if (!target || target.hidden) return;
+    target.hidden = true;
+    if (state.activeModal === target) state.activeModal = null;
+    if (!fromPopstate && history.state && history.state.modalOpen) {
+      try {
+        history.back();
+      } catch {
+        // 忽略
+      }
+    }
   }
 
   function openHoldingModal(symbol) {
@@ -1408,7 +1520,7 @@
     const inActiveList = getActiveList().items.some((w) => w.symbol === symbol);
     el.removeFromListBtn.hidden = !inActiveList;
     renderDetailOverview(symbol);
-    el.holdingModal.hidden = false;
+    openModal(el.holdingModal);
   }
 
   function bindEvents() {
@@ -1449,17 +1561,33 @@
       }
     });
 
+    window.addEventListener('popstate', () => {
+      if (state.activeModal && !state.activeModal.hidden) {
+        closeModal(state.activeModal, true);
+      }
+    });
+
+    el.listHeaderBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-sort]');
+      if (!btn) return;
+      const key = btn.dataset.sort;
+      if (state.sortBy === `${key}-desc`) state.sortBy = `${key}-asc`;
+      else if (state.sortBy === `${key}-asc`) state.sortBy = 'default';
+      else state.sortBy = `${key}-desc`;
+      renderWatchlist();
+    });
+
     el.settingsBtn.addEventListener('click', () => {
       syncSettingsForm();
-      el.settingsModal.hidden = false;
+      openModal(el.settingsModal);
     });
 
     el.closeSettingsBtn.addEventListener('click', () => {
-      el.settingsModal.hidden = true;
+      closeModal(el.settingsModal);
     });
 
     el.settingsModal.addEventListener('click', (e) => {
-      if (e.target === el.settingsModal) el.settingsModal.hidden = true;
+      if (e.target === el.settingsModal) closeModal(el.settingsModal);
     });
 
     el.providerSelect.addEventListener('change', toggleProviderFields);
@@ -1473,15 +1601,15 @@
 
     el.manageHeroBtn.addEventListener('click', () => {
       renderHeroManager();
-      el.heroModal.hidden = false;
+      openModal(el.heroModal);
     });
 
     el.closeHeroModalBtn.addEventListener('click', () => {
-      el.heroModal.hidden = true;
+      closeModal(el.heroModal);
     });
 
     el.heroModal.addEventListener('click', (e) => {
-      if (e.target === el.heroModal) el.heroModal.hidden = true;
+      if (e.target === el.heroModal) closeModal(el.heroModal);
     });
 
     el.addHeroForm.addEventListener('submit', (e) => {
@@ -1537,7 +1665,7 @@
         showTwd: el.showTwdCheckbox.checked
       };
       saveJSON(STORAGE_KEYS.settings, state.settings);
-      el.settingsModal.hidden = true;
+      closeModal(el.settingsModal);
       applyColorScheme();
       scheduleAutoRefresh();
       connectFinnhubWs();
@@ -1613,7 +1741,7 @@
         if (!text || !text.trim()) return;
         try {
           applyBackupPayload(JSON.parse(text.trim()));
-          el.settingsModal.hidden = true;
+          closeModal(el.settingsModal);
           showToast('已成功還原全部設定與清單！');
         } catch (err) {
           showToast(`還原失敗：${err.message}`);
@@ -1630,7 +1758,7 @@
       try {
         const text = await file.text();
         applyBackupPayload(JSON.parse(text));
-        el.settingsModal.hidden = true;
+        closeModal(el.settingsModal);
         showToast('已從備份檔還原全部設定與清單！');
       } catch (err) {
         showToast(`匯入失敗：${err.message}`);
@@ -1787,15 +1915,15 @@
 
     el.manageListsBtn.addEventListener('click', () => {
       renderListManager();
-      el.listModal.hidden = false;
+      openModal(el.listModal);
     });
 
     el.closeListModalBtn.addEventListener('click', () => {
-      el.listModal.hidden = true;
+      closeModal(el.listModal);
     });
 
     el.listModal.addEventListener('click', (e) => {
-      if (e.target === el.listModal) el.listModal.hidden = true;
+      if (e.target === el.listModal) closeModal(el.listModal);
     });
 
     el.createListForm.addEventListener('submit', (e) => {
@@ -1891,11 +2019,11 @@
     });
 
     el.closeHoldingBtn.addEventListener('click', () => {
-      el.holdingModal.hidden = true;
+      closeModal(el.holdingModal);
     });
 
     el.holdingModal.addEventListener('click', (e) => {
-      if (e.target === el.holdingModal) el.holdingModal.hidden = true;
+      if (e.target === el.holdingModal) closeModal(el.holdingModal);
     });
 
     el.holdingForm.addEventListener('submit', (e) => {
@@ -1912,7 +2040,7 @@
         delete state.holdings[sym];
       }
       saveJSON(STORAGE_KEYS.holdings, state.holdings);
-      el.holdingModal.hidden = true;
+      closeModal(el.holdingModal);
       renderAll();
       showToast(`已更新 ${displaySymbol(sym)} 持股`);
     });
@@ -1922,7 +2050,7 @@
       const activeList = getActiveList();
       activeList.items = activeList.items.filter((w) => w.symbol !== sym);
       saveLists();
-      el.holdingModal.hidden = true;
+      closeModal(el.holdingModal);
       renderWatchlist();
       showToast(`已從「${activeList.name}」移除 ${displaySymbol(sym)}`);
     });
@@ -1931,9 +2059,9 @@
       const sym = el.holdingSymbol.value;
       delete state.holdings[sym];
       saveJSON(STORAGE_KEYS.holdings, state.holdings);
-      el.holdingModal.hidden = true;
+      closeModal(el.holdingModal);
       renderAll();
-      showToast(`已清除 ${sym} 持股`);
+      showToast(`已清除 ${displaySymbol(sym)} 持股`);
     });
 
     document.addEventListener('visibilitychange', () => {
