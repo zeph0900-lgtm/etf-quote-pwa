@@ -282,6 +282,10 @@
     intervalSelect: document.getElementById('intervalSelect'),
     colorSchemeSelect: document.getElementById('colorSchemeSelect'),
     showTwdCheckbox: document.getElementById('showTwdCheckbox'),
+    exportBackupBtn: document.getElementById('exportBackupBtn'),
+    copyBackupBtn: document.getElementById('copyBackupBtn'),
+    importBackupBtn: document.getElementById('importBackupBtn'),
+    importFileInput: document.getElementById('importFileInput'),
     resetDefaultBtn: document.getElementById('resetDefaultBtn'),
     holdingModal: document.getElementById('holdingModal'),
     closeHoldingBtn: document.getElementById('closeHoldingBtn'),
@@ -1163,6 +1167,98 @@
       applyColorScheme();
       scheduleAutoRefresh();
       refreshQuotes(true);
+    });
+
+    const buildBackupPayload = () => ({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings: state.settings,
+      heroSymbols: state.heroSymbols,
+      lists: state.lists,
+      activeListId: state.activeListId,
+      holdings: state.holdings
+    });
+
+    const applyBackupPayload = (data) => {
+      if (!data || typeof data !== 'object') throw new Error('備份格式錯誤');
+      if (data.settings && typeof data.settings === 'object') {
+        state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+        saveJSON(STORAGE_KEYS.settings, state.settings);
+      }
+      if (Array.isArray(data.heroSymbols) && data.heroSymbols.length > 0) {
+        state.heroSymbols = data.heroSymbols;
+        saveJSON(STORAGE_KEYS.heroSymbols, state.heroSymbols);
+      }
+      if (Array.isArray(data.lists) && data.lists.length > 0) {
+        state.lists = data.lists;
+        state.activeListId = data.lists.some((l) => l.id === data.activeListId)
+          ? data.activeListId
+          : data.lists[0].id;
+        saveLists();
+      }
+      if (data.holdings && typeof data.holdings === 'object') {
+        state.holdings = data.holdings;
+        saveJSON(STORAGE_KEYS.holdings, state.holdings);
+      }
+      syncSettingsForm();
+      applyColorScheme();
+      scheduleAutoRefresh();
+      renderAll();
+      refreshQuotes(false);
+    };
+
+    el.exportBackupBtn.addEventListener('click', () => {
+      const jsonStr = JSON.stringify(buildBackupPayload(), null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `stock-quote-backup-${getTodayKey()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('已下載備份檔 (.json)');
+    });
+
+    el.copyBackupBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(buildBackupPayload()));
+        showToast('已複製備份碼，可貼到備忘錄或另一支手機還原');
+      } catch {
+        showToast('複製失敗，請改用「下載備份檔」');
+      }
+    });
+
+    el.importBackupBtn.addEventListener('click', () => {
+      const useText = window.confirm('按「確定」直接貼上備份碼文字還原；\n按「取消」則從手機選擇 .json 備份檔。');
+      if (useText) {
+        const text = window.prompt('請貼上先前複製的備份碼（JSON 文字）：');
+        if (!text || !text.trim()) return;
+        try {
+          applyBackupPayload(JSON.parse(text.trim()));
+          el.settingsModal.hidden = true;
+          showToast('已成功還原全部設定與清單！');
+        } catch (err) {
+          showToast(`還原失敗：${err.message}`);
+        }
+      } else {
+        el.importFileInput.value = '';
+        el.importFileInput.click();
+      }
+    });
+
+    el.importFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        applyBackupPayload(JSON.parse(text));
+        el.settingsModal.hidden = true;
+        showToast('已從備份檔還原全部設定與清單！');
+      } catch (err) {
+        showToast(`匯入失敗：${err.message}`);
+      }
     });
 
     el.resetDefaultBtn.addEventListener('click', () => {

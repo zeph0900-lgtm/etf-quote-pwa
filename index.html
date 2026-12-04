@@ -186,6 +186,19 @@
           <input type="checkbox" id="showTwdCheckbox" />
         </label>
 
+        <div class="field">
+          <label>本機資料備份與還原（換機／防清除）</label>
+          <div class="inline-actions">
+            <button class="secondary-btn" id="exportBackupBtn" type="button" style="flex:1;">下載備份檔</button>
+            <button class="secondary-btn" id="copyBackupBtn" type="button" style="flex:1;">複製備份碼</button>
+            <button class="secondary-btn" id="importBackupBtn" type="button" style="flex:1;">匯入還原</button>
+          </div>
+          <input type="file" id="importFileInput" accept=".json,application/json" hidden />
+          <p class="hint">
+            包含 Apps Script 網址、核心看板、全部自建清單、持股與顯示偏好；日後版本更新也不會自動重置你的設定。
+          </p>
+        </div>
+
         <div class="modal-actions">
           <button class="secondary-btn" id="resetDefaultBtn" type="button">重設預設</button>
           <button class="primary-btn" type="submit">儲存設定</button>
