@@ -5,6 +5,7 @@
     settings: 'etf_pwa_settings_v1',
     lists: 'etf_pwa_lists_v2',
     activeListId: 'etf_pwa_active_list_v2',
+    heroSymbols: 'etf_pwa_hero_symbols_v1',
     holdings: 'etf_pwa_holdings_v1',
     cache: 'etf_pwa_quote_cache_v1'
   };
@@ -48,7 +49,7 @@
     }
   };
 
-  const HERO_SYMBOLS = ['CSPX.L', 'XNAS.L', 'TXF-AH'];
+  const DEFAULT_HERO_SYMBOLS = ['CSPX.L', 'XNAS.L', 'TXF-AH'];
 
   const DEFAULT_LISTS = [
     {
@@ -106,11 +107,13 @@
   };
 
   const loadedLists = loadJSON(STORAGE_KEYS.lists, DEFAULT_LISTS);
+  const loadedHeroes = loadJSON(STORAGE_KEYS.heroSymbols, DEFAULT_HERO_SYMBOLS);
   const savedActiveId = localStorage.getItem(STORAGE_KEYS.activeListId);
 
   const state = {
     settings: loadJSON(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
     lists: loadedLists.length > 0 ? loadedLists : structuredClone(DEFAULT_LISTS),
+    heroSymbols: loadedHeroes.length > 0 ? loadedHeroes : structuredClone(DEFAULT_HERO_SYMBOLS),
     activeListId: loadedLists.some((l) => l.id === savedActiveId)
       ? savedActiveId
       : (loadedLists[0]?.id || DEFAULT_LISTS[0].id),
@@ -170,6 +173,7 @@
     providerSelect: document.getElementById('providerSelect'),
     gasUrlField: document.getElementById('gasUrlField'),
     gasUrlInput: document.getElementById('gasUrlInput'),
+    copyGasCodeBtn: document.getElementById('copyGasCodeBtn'),
     tdKeyField: document.getElementById('tdKeyField'),
     tdKeyInput: document.getElementById('tdKeyInput'),
     intervalSelect: document.getElementById('intervalSelect'),
@@ -506,10 +510,10 @@
   }
 
   function renderHeroCards() {
-    el.heroGrid.innerHTML = HERO_SYMBOLS.map((symbol) => {
+    el.heroGrid.innerHTML = state.heroSymbols.map((symbol) => {
       const q = state.quotes[symbol];
       const cfg = PROXY_MAP[symbol];
-      const isTxf = symbol === 'TXF-AH';
+      const isTxf = symbol === 'TXF-AH' || symbol === 'TXF';
 
       if (isTxf) {
         if (!q || q.price == null) {
@@ -517,13 +521,13 @@
             <article class="hero-card">
               <div class="hero-top">
                 <div>
-                  <div class="symbol-title">台指期夜盤</div>
-                  <div class="symbol-name">TAIFEX 台股期貨盤後（近月）</div>
+                  <div class="symbol-title">${symbol === 'TXF-AH' ? '台指期夜盤' : '台指期日盤'}</div>
+                  <div class="symbol-name">TAIFEX 台股期貨（近月）</div>
                 </div>
-                <span class="badge">TAIFEX · 盤後</span>
+                <span class="badge">TAIFEX</span>
               </div>
               <div class="price-main">--</div>
-              <div class="hero-meta">等待台灣期交所盤後報價更新...</div>
+              <div class="hero-meta">等待台灣期交所報價更新...</div>
             </article>
           `;
         }
@@ -532,10 +536,10 @@
           <article class="hero-card">
             <div class="hero-top">
               <div>
-                <div class="symbol-title">台指期夜盤</div>
-                <div class="symbol-name">${q.name || 'TAIFEX 台股期貨盤後'}</div>
+                <div class="symbol-title">${symbol === 'TXF-AH' ? '台指期夜盤' : '台指期日盤'}</div>
+                <div class="symbol-name">${q.name || 'TAIFEX 台股期貨'}</div>
               </div>
-              <span class="badge">${q.contract || '近月'} · 盤後</span>
+              <span class="badge">${q.contract || '近月'} · ${symbol === 'TXF-AH' ? '盤後' : '日盤'}</span>
             </div>
 
             <div class="price-block">
@@ -552,13 +556,13 @@
               </div>
               ${q.high != null && q.low != null ? `
                 <div class="meta-row">
-                  <span>夜盤最高 ／ 最低</span>
+                  <span>最高 ／ 最低</span>
                   <strong>${formatNumber(q.high, 0)} ／ ${formatNumber(q.low, 0)}</strong>
                 </div>
               ` : ''}
               ${q.volume != null ? `
                 <div class="meta-row">
-                  <span>夜盤成交口數</span>
+                  <span>成交口數</span>
                   <span>${formatNumber(q.volume, 0)} 口</span>
                 </div>
               ` : ''}
@@ -573,6 +577,7 @@
 
       const est = computeEstimatedQuote(symbol);
       const holding = state.holdings[symbol];
+      const market = detectMarket(symbol);
 
       if (!q || q.price == null) {
         return `
@@ -580,9 +585,9 @@
             <div class="hero-top">
               <div>
                 <div class="symbol-title">${symbol}</div>
-                <div class="symbol-name">${cfg.name}</div>
+                <div class="symbol-name">${cfg?.name || symbol}</div>
               </div>
-              <span class="badge">LSE · USD</span>
+              <span class="badge">${marketLabel(market)}</span>
             </div>
             <div class="price-main">--</div>
             <div class="hero-meta">等待報價資料更新...</div>
@@ -591,11 +596,11 @@
       }
 
       const dClass = dirClass(est?.displayChangePct);
-      const ccy = q.currency || cfg.currency || 'USD';
+      const ccy = q.currency || cfg?.currency || 'USD';
       const twdPrice = state.settings.showTwd ? convertToTwd(est.displayPrice, ccy) : null;
       const sparkSeries = q.series && q.series.length > 2
         ? q.series
-        : (state.quotes[cfg.primaryProxy]?.series || []);
+        : (cfg ? (state.quotes[cfg.primaryProxy]?.series || []) : []);
 
       let holdingHtml = '';
       if (holding && holding.shares > 0) {
@@ -617,9 +622,9 @@
           <div class="hero-top">
             <div>
               <div class="symbol-title">${symbol}</div>
-              <div class="symbol-name">${q.name || cfg.name}</div>
+              <div class="symbol-name">${q.name || cfg?.name || symbol}</div>
             </div>
-            <span class="badge">${est.isEstimated ? '即時推算' : '官方報價'} · ${ccy}</span>
+            <span class="badge">${est.isEstimated ? '即時推算' : marketLabel(market)} · ${ccy}</span>
           </div>
 
           <div class="price-block">
@@ -724,7 +729,7 @@
         holdingSummary = `持股 ${holding.shares} 股 · ${currencySymbol(ccy)}${formatNumber(mv)}${pnl !== null ? ` (${formatSigned(pnl)})` : ''}`;
       }
 
-      const isCore = HERO_SYMBOLS.includes(sym);
+      const isPinned = state.heroSymbols.includes(sym);
 
       return `
         <div class="quote-row" data-symbol="${sym}">
@@ -752,6 +757,9 @@
           <div class="quote-footer">
             <span>${q?.timestamp ? `更新 ${formatShortDateTime(q.timestamp)}` : '需切換即時源以抓取此自訂代號'}</span>
             <div class="row-actions">
+              <button class="mini-btn" type="button" data-action="move-up" data-symbol="${sym}" title="上移">↑</button>
+              <button class="mini-btn" type="button" data-action="move-down" data-symbol="${sym}" title="下移">↓</button>
+              <button class="mini-btn ${isPinned ? 'pinned' : ''}" type="button" data-action="pin" data-symbol="${sym}">${isPinned ? '★ 已釘選' : '☆ 釘選看板'}</button>
               <button class="mini-btn" type="button" data-action="holding" data-symbol="${sym}">${holdingSummary}</button>
               <button class="mini-btn danger" type="button" data-action="remove" data-symbol="${sym}">移除</button>
             </div>
@@ -782,7 +790,7 @@
   function collectRequestedSymbols() {
     const allListSymbols = state.lists.flatMap((l) => l.items.map((w) => w.symbol));
     const set = new Set([
-      ...HERO_SYMBOLS,
+      ...state.heroSymbols,
       ...allListSymbols,
       'SPY', 'QQQM', 'QQQ', 'ES=F', 'NQ=F',
       'TXF-AH', 'TXF', '^TWII',
@@ -1003,10 +1011,24 @@
 
     el.resetDefaultBtn.addEventListener('click', () => {
       state.lists = structuredClone(DEFAULT_LISTS);
+      state.heroSymbols = structuredClone(DEFAULT_HERO_SYMBOLS);
       state.activeListId = state.lists[0].id;
       saveLists();
-      renderWatchlist();
-      showToast('已恢復預設清單與標的');
+      saveJSON(STORAGE_KEYS.heroSymbols, state.heroSymbols);
+      renderAll();
+      showToast('已恢復預設清單與核心看板');
+    });
+
+    el.copyGasCodeBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('./gas/Code.gs', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const codeText = await res.text();
+        await navigator.clipboard.writeText(codeText);
+        showToast('已複製 Code.gs！請貼到 script.google.com 部署');
+      } catch (err) {
+        showToast('複製失敗，請從 GitHub 專案內的 gas/Code.gs 複製');
+      }
     });
 
     const addSymbolToActiveList = (rawSymbol) => {
@@ -1133,14 +1155,40 @@
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
       const { action, symbol } = btn.dataset;
+      const activeList = getActiveList();
+
       if (action === 'remove') {
-        const activeList = getActiveList();
         activeList.items = activeList.items.filter((w) => w.symbol !== symbol);
         saveLists();
         renderWatchlist();
         showToast(`已從「${activeList.name}」移除 ${symbol}`);
       } else if (action === 'holding') {
         openHoldingModal(symbol);
+      } else if (action === 'pin') {
+        const idx = state.heroSymbols.indexOf(symbol);
+        if (idx >= 0) {
+          if (state.heroSymbols.length <= 1) {
+            showToast('頂部看板至少須保留 1 檔標的');
+            return;
+          }
+          state.heroSymbols.splice(idx, 1);
+          showToast(`已將 ${symbol} 移出頂部看板`);
+        } else {
+          state.heroSymbols.push(symbol);
+          showToast(`已將 ${symbol} 釘選至頂部看板`);
+        }
+        saveJSON(STORAGE_KEYS.heroSymbols, state.heroSymbols);
+        renderAll();
+      } else if (action === 'move-up' || action === 'move-down') {
+        const idx = activeList.items.findIndex((w) => w.symbol === symbol);
+        if (idx < 0) return;
+        const swapIdx = action === 'move-up' ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= activeList.items.length) return;
+        const temp = activeList.items[idx];
+        activeList.items[idx] = activeList.items[swapIdx];
+        activeList.items[swapIdx] = temp;
+        saveLists();
+        renderWatchlist();
       }
     });
 

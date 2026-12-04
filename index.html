@@ -41,11 +41,11 @@
   <main class="container">
     <section class="hero-section" aria-label="核心追蹤標的">
       <div class="section-header">
-        <h2>核心即時看板（CSPX · XNAS · 台指期夜盤）</h2>
+        <h2>核心即時看板（可於下方釘選調整）</h2>
         <span class="update-time" id="lastUpdate">--:--:--</span>
       </div>
       <div class="hero-grid" id="heroGrid">
-        <!-- 由 app.js 動態渲染 CSPX.L、XNAS.L 與台指期夜盤 -->
+        <!-- 由 app.js 動態渲染已釘選的核心標的 -->
       </div>
     </section>
 
@@ -132,14 +132,17 @@
         </div>
 
         <div class="field" id="gasUrlField" hidden>
-          <label for="gasUrlInput">Google Apps Script Web App 網址</label>
+          <label for="gasUrlInput">Google Apps Script Web App 網址（秒級即時轉發）</label>
           <input
             type="url"
             id="gasUrlInput"
             placeholder="https://script.google.com/macros/s/.../exec"
           />
+          <div class="inline-actions">
+            <button class="secondary-btn" id="copyGasCodeBtn" type="button">一鍵複製轉發程式碼 (Code.gs)</button>
+          </div>
           <p class="hint">
-            將專案內 <code>gas/Code.gs</code> 貼到 Google Apps Script 部署為「所有人皆可存取」的網頁應用程式後，把網址貼在這裡即可秒級抓取任何英／美／歐股與期貨。
+            部署步驟：前往 <code>script.google.com</code> → 新增專案 → 貼上複製的程式碼 → 右上「部署」→「新增部署作業」→ 選「網頁應用程式」、誰可以存取選「所有人」→ 複製 <code>/exec</code> 網址貼回上方即可秒級刷新。
           </p>
         </div>
 
@@ -159,9 +162,11 @@
         <div class="field">
           <label for="intervalSelect">自動更新間隔</label>
           <select id="intervalSelect">
-            <option value="15000">每 15 秒（適合 Apps Script 即時模式）</option>
+            <option value="5000">每 5 秒（秒級即時・建議搭配 Apps Script）</option>
+            <option value="10000">每 10 秒（推薦即時模式）</option>
+            <option value="15000">每 15 秒</option>
             <option value="30000">每 30 秒</option>
-            <option value="60000">每 60 秒（推薦）</option>
+            <option value="60000">每 60 秒（GitHub 雲端模式推薦）</option>
             <option value="0">僅手動刷新</option>
           </select>
         </div>

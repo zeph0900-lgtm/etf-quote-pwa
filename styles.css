@@ -642,6 +642,17 @@ input:focus, select:focus {
   padding: 2px 4px;
 }
 
+.inline-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.mini-btn.pinned {
+  color: #38bdf8;
+  font-weight: 700;
+}
+
 .mini-btn:hover {
   color: var(--text);
 }
