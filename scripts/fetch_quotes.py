@@ -26,6 +26,7 @@ SYMBOLS = [
     "SPY",
     "QQQM",
     "QQQ",
+    "VT",
     "ES=F",
     "NQ=F",
     # 美股科技精選 10 檔（含 QQQM）

@@ -1,11 +1,10 @@
 /**
- * Google Apps Script 即時報價轉發器（免 API Key）
+ * Google Apps Script 即時報價轉發器（免 API Key・無上限・台股證交所批次省 10 倍額度）
  *
- * 部署步驟（約 2 分鐘）：
- * 1. 前往 https://script.google.com/ 建立新專案，貼上本檔全部程式碼並儲存。
- * 2. 點擊右上角「部署」→「新增部署作業」→ 類型選「網頁應用程式」。
- * 3. 「執行身分」選「我」，「誰可以存取」選「所有人」→ 點「部署」。
- * 4. 複製產生的 Web App URL（結尾為 /exec），貼入 PWA 右上角「⚙ 設定」→「Google Apps Script 即時轉發」即可。
+ * 更新部署步驟（不換網址）：
+ * 1. 貼上覆蓋全部程式碼並儲存。
+ * 2. 點右上「部署」→「管理部署作業」→ 點右上鉛筆圖示。
+ * 3. 「版本」選「建立新版本」→ 點「部署」即可。
  */
 
 function doGet(e) {
@@ -16,17 +15,38 @@ function doGet(e) {
 
   var rawSymbols = (e && e.parameter && e.parameter.symbols)
     ? e.parameter.symbols
-    : 'CSPX.L,XNAS.L,SPY,QQQ,ES=F,NQ=F,TWD=X,EURUSD=X,GBPUSD=X';
+    : 'TXF-AH,2330.TW,2412.TW';
 
   var symbols = rawSymbols
     .split(',')
     .map(function (s) { return s.trim().toUpperCase(); })
     .filter(function (s, idx, arr) { return s && arr.indexOf(s) === idx; });
 
-  var needTxfNight = symbols.indexOf('TXF-AH') !== -1;
-  var yahooSymbols = symbols.filter(function (s) { return s !== 'TXF-AH'; });
+  var quotes = {};
+  var apiCalls = 0;
 
-  // 每批 30 檔並行抓取，不設總數上限且避免 Yahoo 併發限流
+  var needTxfNight = symbols.indexOf('TXF-AH') !== -1;
+  var twSymbols = symbols.filter(function (s) {
+    return s.slice(-3) === '.TW' || s.slice(-4) === '.TWO';
+  });
+  var yahooSymbols = symbols.filter(function (s) {
+    return s !== 'TXF-AH' && s.slice(-3) !== '.TW' && s.slice(-4) !== '.TWO';
+  });
+
+  // 1. 台股：優先使用台灣證交所官方批次 API（每 30 檔只耗 1 次額度，官方 5 秒即時盤）
+  if (twSymbols.length > 0) {
+    var twResult = fetchTwseBatch_(twSymbols);
+    apiCalls += twResult.calls;
+    for (var k in twResult.quotes) {
+      quotes[k] = twResult.quotes[k];
+    }
+    // 若有個別台股證交所沒回傳，再自動回退 Yahoo Finance 補齊
+    for (var t = 0; t < twSymbols.length; t++) {
+      if (!quotes[twSymbols[t]]) yahooSymbols.push(twSymbols[t]);
+    }
+  }
+
+  // 2. 美股盤前盤後／歐股／期貨／指數：Yahoo Finance（每批 30 檔並行，不設上限）
   var responses = [];
   var batchSize = 30;
   for (var start = 0; start < yahooSymbols.length; start += batchSize) {
@@ -37,14 +57,12 @@ function doGet(e) {
           encodeURIComponent(sym) +
           '?interval=5m&range=1d&includePrePost=true',
         muteHttpExceptions: true,
-        headers: {
-          'User-Agent': 'Mozilla/5.0'
-        }
+        headers: { 'User-Agent': 'Mozilla/5.0' }
       };
     });
+    apiCalls += batchReqs.length;
     responses = responses.concat(UrlFetchApp.fetchAll(batchReqs));
   }
-  var quotes = {};
 
   for (var i = 0; i < responses.length; i++) {
     var sym = yahooSymbols[i];
@@ -111,14 +129,17 @@ function doGet(e) {
     }
   }
 
+  // 3. 台指期盤後（夜盤近月合約）：台灣期交所官方 API（僅耗 1 次額度）
   if (needTxfNight) {
+    apiCalls += 1;
     var txfAh = fetchTaifexTxf_('1', 'TXF-AH');
     if (txfAh) quotes['TXF-AH'] = txfAh;
   }
 
   var payload = {
     generatedAt: new Date().toISOString(),
-    source: 'google-apps-script-yahoo-taifex',
+    source: 'google-apps-script-twse-taifex-yahoo',
+    apiCalls: apiCalls,
     fx: {
       USD_TWD: quotes['TWD=X'] ? quotes['TWD=X'].price : null,
       EUR_USD: quotes['EURUSD=X'] ? quotes['EURUSD=X'].price : null,
@@ -130,6 +151,76 @@ function doGet(e) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function fetchTwseBatch_(twSymbols) {
+  var out = { quotes: {}, calls: 0 };
+  var chunkSize = 30;
+
+  for (var start = 0; start < twSymbols.length; start += chunkSize) {
+    var chunk = twSymbols.slice(start, start + chunkSize);
+    var mapBack = {};
+    var exChList = chunk.map(function (sym) {
+      var isOtc = sym.slice(-4) === '.TWO';
+      var code = sym.split('.')[0];
+      mapBack[code] = sym;
+      return (isOtc ? 'otc_' : 'tse_') + code + '.tw';
+    });
+
+    try {
+      out.calls += 1;
+      var url = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?json=1&delay=0&ex_ch=' +
+        encodeURIComponent(exChList.join('|'));
+      var resp = UrlFetchApp.fetch(url, {
+        muteHttpExceptions: true,
+        headers: {
+          'User-Agent': 'Mozilla/5.0',
+          'Referer': 'https://mis.twse.com.tw/stock/fibest.jsp'
+        }
+      });
+      if (resp.getResponseCode() !== 200) continue;
+
+      var json = JSON.parse(resp.getContentText());
+      var arr = json.msgArray || [];
+      for (var i = 0; i < arr.length; i++) {
+        var row = arr[i];
+        var origSym = mapBack[row.c];
+        if (!origSym) continue;
+
+        var prev = parseFloat(row.y);
+        var last = parseFloat(row.z);
+        // 若當下盤中撮合尚未成交(z="-")，改取委買/委賣第一檔或昨收
+        if (isNaN(last)) {
+          var bid = row.b ? parseFloat(String(row.b).split('_')[0]) : NaN;
+          var ask = row.a ? parseFloat(String(row.a).split('_')[0]) : NaN;
+          last = !isNaN(bid) ? bid : (!isNaN(ask) ? ask : prev);
+        }
+        if (isNaN(last)) continue;
+        if (isNaN(prev)) prev = last;
+
+        var chg = last - prev;
+        var chgPct = prev ? (chg / prev) * 100 : 0;
+        var tsMs = Number(row.tlong);
+
+        out.quotes[origSym] = {
+          symbol: origSym,
+          name: row.n || origSym,
+          currency: 'TWD',
+          exchange: 'TWSE',
+          session: '盤中',
+          price: Number(last.toFixed(2)),
+          prevClose: Number(prev.toFixed(2)),
+          change: Number(chg.toFixed(2)),
+          changePct: Number(chgPct.toFixed(2)),
+          timestamp: tsMs ? Math.floor(tsMs / 1000) : Math.floor(Date.now() / 1000),
+          series: []
+        };
+      }
+    } catch (err) {
+      // 忽略單批失敗，外層會自動回退 Yahoo Finance
+    }
+  }
+  return out;
 }
 
 function fetchTaifexTxf_(marketType, outSymbol) {

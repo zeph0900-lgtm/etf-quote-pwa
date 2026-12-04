@@ -117,6 +117,13 @@
       currency: 'USD',
       market: 'UK'
     },
+    'VWRA.L': {
+      name: 'Vanguard FTSE All-World UCITS (USD)',
+      primaryProxy: 'VT',
+      futuresProxy: 'ES=F',
+      currency: 'USD',
+      market: 'UK'
+    },
     'VUAA.L': {
       name: 'Vanguard S&P 500 UCITS ETF (USD)',
       primaryProxy: 'SPY',
@@ -889,15 +896,49 @@
     renderWatchlist();
   }
 
+  function isUsRegularHoursNow() {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(new Date());
+      const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+      if (!['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(map.weekday)) return false;
+      const mins = (Number(map.hour) % 24) * 60 + Number(map.minute);
+      return mins >= 9 * 60 + 30 && mins <= 16 * 60;
+    } catch {
+      return false;
+    }
+  }
+
   function collectRequestedSymbols() {
     const activeItems = getActiveList().items.map((w) => w.symbol);
-    const set = new Set([
+    const allNeeded = new Set([
       ...state.heroSymbols,
-      ...activeItems,
-      'SPY', 'QQQM', 'ES=F', 'NQ=F',
-      'TWD=X', 'EURUSD=X', 'GBPUSD=X'
+      ...activeItems
     ]);
-    return Array.from(set);
+
+    // 智慧省額度分工：
+    // 1. 歐股 (.L) 已由 GitHub 每 10 分鐘免費提供基準價，除非目前尚無報價，否則不耗 Google 額度
+    // 2. 美股若已連上 Finnhub WebSocket 且處於美股盤中且已有昨收基準，不重複耗 Google 額度
+    const skipWsUs = state.wsConnected && isUsRegularHoursNow();
+    const filtered = [];
+    for (const sym of allNeeded) {
+      const existing = state.quotes[sym];
+      if (sym.endsWith('.L') && existing && existing.price != null) {
+        continue;
+      }
+      if (skipWsUs && state.wsSubscribed.has(sym) && existing && existing.prevClose != null) {
+        continue;
+      }
+      filtered.push(sym);
+    }
+
+    // 確保台指夜盤若在看板或目前清單一定納入
+    return filtered;
   }
 
   function ingestPayload(payload, statusType, label) {
@@ -980,11 +1021,20 @@
     if (!el.settingsModal.hidden) renderQuotaBox();
   }
 
+  function estimateCallsPerPoll() {
+    const syms = collectRequestedSymbols();
+    const twStocks = syms.filter((s) => s.endsWith('.TW') || s.endsWith('.TWO'));
+    const hasTxf = syms.includes('TXF-AH');
+    const others = syms.filter((s) => !s.endsWith('.TW') && !s.endsWith('.TWO') && s !== 'TXF-AH');
+    // 台股採證交所批次 API（每 30 檔只算 1 次），台指夜盤算 1 次
+    return Math.ceil(twStocks.length / 30) + (hasTxf ? 1 : 0) + others.length;
+  }
+
   function renderQuotaBox() {
     const q = loadTodayQuota();
     const used = Number(q.used) || 0;
     const pct = Math.min(100, (used / GAS_DAILY_LIMIT) * 100);
-    const perCall = collectRequestedSymbols().length;
+    const perCall = estimateCallsPerPoll();
     const intervalMs = Number(el.intervalSelect.value || state.settings.intervalMs || 0);
 
     el.quotaText.textContent = `${used.toLocaleString('en-US')} / ${GAS_DAILY_LIMIT.toLocaleString('en-US')} (${pct.toFixed(1)}%)`;
@@ -996,9 +1046,11 @@
       const remaining = Math.max(0, GAS_DAILY_LIMIT - used);
       const callsPerHour = (3600000 / intervalMs) * perCall;
       const hoursLeft = remaining / callsPerHour;
-      el.quotaEstimate.textContent = `目前每次約 ${perCall} 檔 · 剩餘約可連續盯盤 ${hoursLeft.toFixed(1)} 小時（鎖屏不扣）`;
+      el.quotaEstimate.textContent = `目前每次約耗 ${perCall} 次 · 剩餘約可連續盯盤 ${hoursLeft.toFixed(1)} 小時（鎖屏不扣）`;
+    } else if (perCall === 0) {
+      el.quotaEstimate.textContent = '目前由 GitHub＋Finnhub 運作中（0 消耗 Google 額度）';
     } else {
-      el.quotaEstimate.textContent = `目前每次約 ${perCall} 檔 · 手動刷新模式`;
+      el.quotaEstimate.textContent = `目前每次約耗 ${perCall} 次 · 手動刷新模式`;
     }
   }
 
@@ -1009,13 +1061,19 @@
       return fetchFromGitHubJson();
     }
     const symList = collectRequestedSymbols();
+    if (symList.length === 0) {
+      // 歐股與美股已全數由 GitHub 基準＋Finnhub 即時推播接管，完全 0 消耗 Google 額度
+      renderHeaderStatus('live', '雲端基準');
+      return;
+    }
     const symbols = symList.join(',');
     const sep = baseUrl.includes('?') ? '&' : '?';
     const url = `${baseUrl}${sep}symbols=${encodeURIComponent(symbols)}`;
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
     const data = await res.json();
-    recordGasUsage(symList.length);
+    const actualCalls = typeof data.apiCalls === 'number' ? data.apiCalls : estimateCallsPerPoll();
+    recordGasUsage(actualCalls);
     ingestPayload(data, 'live', '即時轉發連線中');
   }
 
@@ -1044,7 +1102,7 @@
   // ========== Finnhub WebSocket 美股逐筆即時推播（與輪詢並行） ==========
   function getUsWsSymbols() {
     const activeItems = getActiveList().items.map((w) => w.symbol);
-    const candidates = new Set(['SPY', 'QQQM', ...state.heroSymbols, ...activeItems]);
+    const candidates = new Set(['SPY', 'QQQM', 'VT', ...state.heroSymbols, ...activeItems]);
     // 僅訂閱美股純英文代號（排除 .L / .TW / .TWO / 期貨 =F / 指數 ^ / 台指 TXF-AH）
     return Array.from(candidates)
       .filter((s) => /^[A-Z]{1,5}(\.[A-Z])?$/.test(s) && !s.endsWith('.L'))
@@ -1766,9 +1824,17 @@
 
     bindEvents();
     registerServiceWorker();
-    refreshQuotes(false);
+    // 啟動時先免費載入一次 GitHub 雲端基準（歐股 LSE 官方價、匯率、錨點），之後每 10 分鐘靜默更新基準
+    fetchFromGitHubJson()
+      .catch(() => {})
+      .finally(() => {
+        refreshQuotes(false);
+        connectFinnhubWs();
+      });
     scheduleAutoRefresh();
-    connectFinnhubWs();
+    setInterval(() => {
+      if (!document.hidden) fetchFromGitHubJson().catch(() => {});
+    }, 600000);
     setInterval(updateMarketStatusPills, 60000);
   }
 
