@@ -1051,7 +1051,9 @@
       const remaining = Math.max(0, GAS_DAILY_LIMIT - used);
       const callsPerHour = (3600000 / intervalMs) * perCall;
       const hoursLeft = remaining / callsPerHour;
-      el.quotaEstimate.textContent = `目前每次約耗 ${perCall} 次 · 剩餘約可連續盯盤 ${hoursLeft.toFixed(1)} 小時（鎖屏不扣）`;
+      el.quotaEstimate.textContent = hoursLeft >= 24
+        ? `目前每次約耗 ${perCall} 次 · 本日額度充裕（全天候用不完）`
+        : `目前每次約耗 ${perCall} 次 · 剩餘約可連續盯盤 ${hoursLeft.toFixed(1)} 小時（鎖屏不扣）`;
     } else if (perCall === 0) {
       el.quotaEstimate.textContent = '目前由 GitHub＋Finnhub 運作中（0 消耗 Google 額度）';
     } else {
