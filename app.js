@@ -736,11 +736,15 @@
       const dClass = dirClass(est?.displayChangePct);
       const ccy = q.currency || cfg?.currency || 'USD';
       const ccySym = currencySymbol(ccy, symbol);
+      const heroDigits = est.isEstimated && est.displayPrice < 100 ? 3 : 2;
       const twdPrice = state.settings.showTwd && !isPointsQuote(symbol, ccy)
         ? convertToTwd(est.displayPrice, ccy)
         : null;
       const metaParts = [];
-      if (est.isEstimated) metaParts.push(`官方 ${ccySym}${formatNumber(q.price)}`);
+      if (est.isEstimated && est.proxySymbol && est.proxyPrice != null) {
+        metaParts.push(`${est.proxySymbol} ${formatNumber(est.proxyPrice)}`);
+      }
+      if (est.isEstimated) metaParts.push(`官方 ${formatNumber(q.price)}`);
       else if (q.session && q.session !== '盤中') metaParts.push(q.session);
       if (twdPrice) metaParts.push(`≈NT$${formatNumber(twdPrice, 0)}`);
 
@@ -751,7 +755,7 @@
               <span class="symbol-title">${escapeHtml(title)}</span>
               <span class="badge">${est.isEstimated ? '推算' : (q.session && q.session !== '盤中' ? q.session : (isPointsQuote(symbol, ccy) ? '指數' : ccy))}</span>
             </div>
-            <div class="price-main"><span class="price-currency">${ccySym}</span>${formatNumber(est.displayPrice)}</div>
+            <div class="price-main"><span class="price-currency">${ccySym}</span>${formatNumber(est.displayPrice, heroDigits)}</div>
           </div>
           <div class="hero-bottom-line">
             <span class="hero-meta-text">${escapeHtml(metaParts.join(' · ') || q.name || title)}</span>
@@ -816,7 +820,7 @@
       const ccy = q?.currency || (market === 'EU' ? 'EUR' : market === 'TW' ? (sym === 'TXF-AH' ? 'PTS' : 'TWD') : 'USD');
       const ccySym = currencySymbol(ccy, sym);
       const dClass = dirClass(changePct);
-      const digits = sym === 'TXF-AH' ? 0 : 2;
+      const digits = sym === 'TXF-AH' ? 0 : (est?.isEstimated && price != null && price < 100 ? 3 : 2);
       const twdPrice = state.settings.showTwd && price != null && !isPointsQuote(sym, ccy)
         ? convertToTwd(price, ccy)
         : null;
