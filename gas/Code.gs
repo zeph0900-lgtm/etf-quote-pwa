@@ -17,9 +17,13 @@ function doGet(e) {
     .split(',')
     .map(function (s) { return s.trim().toUpperCase(); })
     .filter(function (s, idx, arr) { return s && arr.indexOf(s) === idx; })
-    .slice(0, 30);
+    .slice(0, 35);
 
-  var requests = symbols.map(function (sym) {
+  var needTxfNight = symbols.indexOf('TXF-AH') !== -1;
+  var needTxfDay = symbols.indexOf('TXF') !== -1;
+  var yahooSymbols = symbols.filter(function (s) { return s !== 'TXF-AH' && s !== 'TXF'; });
+
+  var requests = yahooSymbols.map(function (sym) {
     return {
       url: 'https://query1.finance.yahoo.com/v8/finance/chart/' +
         encodeURIComponent(sym) +
@@ -31,11 +35,11 @@ function doGet(e) {
     };
   });
 
-  var responses = UrlFetchApp.fetchAll(requests);
+  var responses = requests.length ? UrlFetchApp.fetchAll(requests) : [];
   var quotes = {};
 
   for (var i = 0; i < responses.length; i++) {
-    var sym = symbols[i];
+    var sym = yahooSymbols[i];
     var resp = responses[i];
     if (resp.getResponseCode() !== 200) continue;
 
@@ -89,9 +93,18 @@ function doGet(e) {
     }
   }
 
+  if (needTxfNight) {
+    var txfAh = fetchTaifexTxf_('1', 'TXF-AH');
+    if (txfAh) quotes['TXF-AH'] = txfAh;
+  }
+  if (needTxfDay) {
+    var txfDay = fetchTaifexTxf_('0', 'TXF');
+    if (txfDay) quotes['TXF'] = txfDay;
+  }
+
   var payload = {
     generatedAt: new Date().toISOString(),
-    source: 'google-apps-script-yahoo',
+    source: 'google-apps-script-yahoo-taifex',
     fx: {
       USD_TWD: quotes['TWD=X'] ? quotes['TWD=X'].price : null,
       EUR_USD: quotes['EURUSD=X'] ? quotes['EURUSD=X'].price : null,
@@ -103,4 +116,61 @@ function doGet(e) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function fetchTaifexTxf_(marketType, outSymbol) {
+  try {
+    var resp = UrlFetchApp.fetch('https://mis.taifex.com.tw/futures/api/getQuoteList', {
+      method: 'post',
+      contentType: 'application/json',
+      muteHttpExceptions: true,
+      headers: {
+        'User-Agent': 'Mozilla/5.0',
+        'Origin': 'https://mis.taifex.com.tw'
+      },
+      payload: JSON.stringify({
+        MarketType: marketType,
+        SymbolType: 'F',
+        KindID: '1',
+        CID: 'TXF',
+        ExpireMonth: '',
+        RowSize: '全部',
+        PageNo: '',
+        SortColumn: '',
+        AscDesc: 'A'
+      })
+    });
+    if (resp.getResponseCode() !== 200) return null;
+    var json = JSON.parse(resp.getContentText());
+    var list = (json.RtData && json.RtData.QuoteList) ? json.RtData.QuoteList : [];
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i];
+      var sid = String(row.SymbolID || '');
+      if (sid.indexOf('/') !== -1 || sid.slice(-2) === '-S' || sid.indexOf('TXF') !== 0) continue;
+      var price = parseFloat(String(row.CLastPrice || row.CRefPrice || '').replace(/,/g, ''));
+      if (isNaN(price)) continue;
+      var prev = parseFloat(String(row.CRefPrice || price).replace(/,/g, ''));
+      var diff = parseFloat(String(row.CDiff || (price - prev)).replace(/,/g, ''));
+      var diffRate = parseFloat(String(row.CDiffRate || (prev ? (diff / prev) * 100 : 0)).replace(/,/g, ''));
+      return {
+        symbol: outSymbol,
+        name: (row.DispCName || '臺股期貨') + (marketType === '1' ? '（夜盤）' : '（日盤）'),
+        contract: sid,
+        currency: 'PTS',
+        exchange: 'TAIFEX',
+        price: price,
+        prevClose: prev,
+        change: diff,
+        changePct: diffRate,
+        high: parseFloat(String(row.CHighPrice || '').replace(/,/g, '')) || null,
+        low: parseFloat(String(row.CLowPrice || '').replace(/,/g, '')) || null,
+        volume: parseFloat(String(row.CTotalVolume || '').replace(/,/g, '')) || null,
+        timestamp: Math.floor(Date.now() / 1000),
+        series: []
+      };
+    }
+  } catch (err) {
+    return null;
+  }
+  return null;
 }

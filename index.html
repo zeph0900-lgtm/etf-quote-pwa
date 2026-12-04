@@ -33,6 +33,7 @@
       <span class="market-pill" data-market="UK">英股 LSE</span>
       <span class="market-pill" data-market="EU">歐股 XETRA</span>
       <span class="market-pill" data-market="US">美股 US</span>
+      <span class="market-pill" data-market="TW">台指夜盤</span>
       <span class="fx-pill" id="fxPill">USD/TWD --</span>
     </div>
   </header>
@@ -40,11 +41,11 @@
   <main class="container">
     <section class="hero-section" aria-label="核心追蹤標的">
       <div class="section-header">
-        <h2>核心 UCITS ETF（即時推算）</h2>
+        <h2>核心即時看板（CSPX · XNAS · 台指期夜盤）</h2>
         <span class="update-time" id="lastUpdate">--:--:--</span>
       </div>
       <div class="hero-grid" id="heroGrid">
-        <!-- 由 app.js 動態渲染 CSPX.L 與 XNAS.L -->
+        <!-- 由 app.js 動態渲染 CSPX.L、XNAS.L 與台指期夜盤 -->
       </div>
     </section>
 
@@ -78,13 +79,13 @@
           <span class="quick-label">快速加入：</span>
           <button class="chip-btn" type="button" data-quick="CSPX.L">CSPX.L</button>
           <button class="chip-btn" type="button" data-quick="XNAS.L">XNAS.L</button>
-          <button class="chip-btn" type="button" data-quick="VWRA.L">VWRA.L</button>
-          <button class="chip-btn" type="button" data-quick="VUAA.L">VUAA.L</button>
-          <button class="chip-btn" type="button" data-quick="QQQ">QQQ</button>
-          <button class="chip-btn" type="button" data-quick="SPY">SPY</button>
+          <button class="chip-btn" type="button" data-quick="QQQM">QQQM</button>
+          <button class="chip-btn" type="button" data-quick="SOXX">SOXX</button>
+          <button class="chip-btn" type="button" data-quick="TXF-AH">台指夜盤</button>
           <button class="chip-btn" type="button" data-quick="NVDA">NVDA</button>
-          <button class="chip-btn" type="button" data-quick="MSFT">MSFT</button>
-          <button class="chip-btn" type="button" data-quick="XNAS.DE">XNAS.DE</button>
+          <button class="chip-btn" type="button" data-quick="AVGO">AVGO</button>
+          <button class="chip-btn" type="button" data-quick="TSM">TSM</button>
+          <button class="chip-btn" type="button" data-quick="VWRA.L">VWRA.L</button>
           <button class="chip-btn" type="button" data-quick="ASML.AS">ASML.AS</button>
         </div>
         <p class="hint">
@@ -94,9 +95,10 @@
 
       <div class="filter-tabs" role="tablist" aria-label="市場篩選">
         <button class="tab active" type="button" data-filter="ALL">全部</button>
-        <button class="tab" type="button" data-filter="UK">英股 UK</button>
         <button class="tab" type="button" data-filter="US">美股 US</button>
+        <button class="tab" type="button" data-filter="UK">英股 UK</button>
         <button class="tab" type="button" data-filter="EU">歐股 EU</button>
+        <button class="tab" type="button" data-filter="TW">台指 TW</button>
       </div>
 
       <div class="watchlist" id="watchlist">

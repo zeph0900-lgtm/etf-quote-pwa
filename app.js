@@ -3,8 +3,8 @@
 
   const STORAGE_KEYS = {
     settings: 'etf_pwa_settings_v1',
-    lists: 'etf_pwa_lists_v1',
-    activeListId: 'etf_pwa_active_list_v1',
+    lists: 'etf_pwa_lists_v2',
+    activeListId: 'etf_pwa_active_list_v2',
     holdings: 'etf_pwa_holdings_v1',
     cache: 'etf_pwa_quote_cache_v1'
   };
@@ -20,7 +20,7 @@
     },
     'XNAS.L': {
       name: 'Xtrackers NASDAQ 100 UCITS ETF (USD)',
-      primaryProxy: 'QQQ',
+      primaryProxy: 'QQQM',
       futuresProxy: 'NQ=F',
       currency: 'USD',
       market: 'UK'
@@ -31,36 +31,67 @@
       futuresProxy: 'ES=F',
       currency: 'USD',
       market: 'UK'
+    },
+    'CNDX.L': {
+      name: 'iShares NASDAQ 100 UCITS ETF (USD)',
+      primaryProxy: 'QQQM',
+      futuresProxy: 'NQ=F',
+      currency: 'USD',
+      market: 'UK'
+    },
+    'EQQQ.L': {
+      name: 'Invesco EQQQ NASDAQ-100 UCITS (USD)',
+      primaryProxy: 'QQQM',
+      futuresProxy: 'NQ=F',
+      currency: 'USD',
+      market: 'UK'
     }
   };
 
-  const HERO_SYMBOLS = ['CSPX.L', 'XNAS.L'];
+  const HERO_SYMBOLS = ['CSPX.L', 'XNAS.L', 'TXF-AH'];
 
   const DEFAULT_LISTS = [
     {
-      id: 'default-all',
-      name: '綜合觀察',
+      id: 'default-us-tech',
+      name: '美股科技 (10)',
       items: [
-        { symbol: 'CSPX.L', name: 'iShares Core S&P 500 UCITS (USD)' },
-        { symbol: 'XNAS.L', name: 'Xtrackers NASDAQ 100 UCITS (USD)' },
-        { symbol: 'VWRA.L', name: 'Vanguard FTSE All-World UCITS (USD)' },
-        { symbol: 'VUAA.L', name: 'Vanguard S&P 500 UCITS (USD)' },
-        { symbol: 'SPY', name: 'SPDR S&P 500 ETF Trust' },
-        { symbol: 'QQQ', name: 'Invesco QQQ Trust (NASDAQ 100)' },
+        { symbol: 'QQQM', name: 'Invesco NASDAQ 100 ETF' },
+        { symbol: 'SOXX', name: 'iShares Semiconductor ETF (費半)' },
         { symbol: 'NVDA', name: 'NVIDIA Corporation' },
         { symbol: 'AAPL', name: 'Apple Inc.' },
-        { symbol: 'XNAS.DE', name: 'Xtrackers NASDAQ 100 UCITS (EUR)' },
-        { symbol: 'ASML.AS', name: 'ASML Holding N.V.' }
+        { symbol: 'MSFT', name: 'Microsoft Corporation' },
+        { symbol: 'AMZN', name: 'Amazon.com, Inc.' },
+        { symbol: 'GOOGL', name: 'Alphabet Inc.' },
+        { symbol: 'META', name: 'Meta Platforms, Inc.' },
+        { symbol: 'AVGO', name: 'Broadcom Inc.' },
+        { symbol: 'TSM', name: '台積電 ADR (TSMC)' }
       ]
     },
     {
-      id: 'default-ucits',
-      name: '英股核心 ETF',
+      id: 'default-eu-uk',
+      name: '歐股追蹤',
       items: [
-        { symbol: 'CSPX.L', name: 'iShares Core S&P 500 UCITS (USD)' },
-        { symbol: 'XNAS.L', name: 'Xtrackers NASDAQ 100 UCITS (USD)' },
-        { symbol: 'VWRA.L', name: 'Vanguard FTSE All-World UCITS (USD)' },
-        { symbol: 'VUAA.L', name: 'Vanguard S&P 500 UCITS (USD)' }
+        { symbol: 'CSPX.L', name: 'iShares Core S&P 500 UCITS (美元)' },
+        { symbol: 'XNAS.L', name: 'Xtrackers NASDAQ 100 UCITS (美元)' },
+        { symbol: 'VWRA.L', name: 'Vanguard FTSE All-World UCITS (美元)' },
+        { symbol: 'VUAA.L', name: 'Vanguard S&P 500 UCITS (美元)' },
+        { symbol: 'CNDX.L', name: 'iShares NASDAQ 100 UCITS (美元)' },
+        { symbol: 'EQQQ.L', name: 'Invesco EQQQ NASDAQ-100 UCITS (美元)' },
+        { symbol: 'XNAS.DE', name: 'Xtrackers NASDAQ 100 UCITS (歐元)' },
+        { symbol: 'ASML.AS', name: 'ASML Holding N.V. (歐元)' },
+        { symbol: 'SAP.DE', name: 'SAP SE (歐元)' }
+      ]
+    },
+    {
+      id: 'default-tw-futures',
+      name: '台指期夜盤',
+      items: [
+        { symbol: 'TXF-AH', name: '台指期盤後（夜盤近月）' },
+        { symbol: 'TXF', name: '台指期一般（日盤近月）' },
+        { symbol: '^TWII', name: '台灣加權指數 (TAIEX)' },
+        { symbol: 'TSM', name: '台積電 ADR (TSMC)' },
+        { symbol: 'NQ=F', name: '小那斯達克期貨 (E-mini Nasdaq)' },
+        { symbol: 'ES=F', name: '小標普 500 期貨 (E-mini S&P)' }
       ]
     }
   ];
@@ -179,18 +210,22 @@
 
   function detectMarket(symbol) {
     const s = String(symbol || '').toUpperCase();
+    if (s === 'TXF-AH' || s === 'TXF' || s === '^TWII' || s.endsWith('.TW') || s.endsWith('.TWO')) return 'TW';
     if (s.endsWith('.L')) return 'UK';
     if (/\.(DE|AS|PA|MI|SW|MC|BR|VI)$/.test(s)) return 'EU';
     return 'US';
   }
 
   function marketLabel(market) {
+    if (market === 'TW') return '台指 TW';
     if (market === 'UK') return '英股 LSE';
     if (market === 'EU') return '歐股 EU';
     return '美股 US';
   }
 
   function currencySymbol(ccy) {
+    if (ccy === 'PTS') return '';
+    if (ccy === 'TWD') return 'NT$';
     if (ccy === 'EUR') return '€';
     if (ccy === 'GBP') return '£';
     if (ccy === 'GBp' || ccy === 'GBX') return 'p';
@@ -276,17 +311,38 @@
       }
     };
 
+    const checkTwNightOpen = () => {
+      try {
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Taipei',
+          weekday: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        }).formatToParts(now);
+        const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+        const mins = Number(map.hour) * 60 + Number(map.minute);
+        // 台指期夜盤：週一至週五 15:00-23:59、週二至週六 00:00-05:00
+        if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(map.weekday) && mins >= 15 * 60) return true;
+        if (['Tue', 'Wed', 'Thu', 'Fri', 'Sat'].includes(map.weekday) && mins <= 5 * 60) return true;
+        return false;
+      } catch {
+        return false;
+      }
+    };
+
     const status = {
       UK: checkOpen('Europe/London', 8 * 60, 16 * 60 + 30),
       EU: checkOpen('Europe/Berlin', 9 * 60, 17 * 60 + 30),
-      US: checkOpen('America/New_York', 9 * 60 + 30, 16 * 60)
+      US: checkOpen('America/New_York', 9 * 60 + 30, 16 * 60),
+      TW: checkTwNightOpen()
     };
 
     el.marketBar.querySelectorAll('.market-pill').forEach((pill) => {
       const m = pill.dataset.market;
       const isOpen = status[m];
       pill.classList.toggle('open', isOpen);
-      const base = m === 'UK' ? '英股 LSE' : m === 'EU' ? '歐股 XETRA' : '美股 US';
+      const base = m === 'UK' ? '英股 LSE' : m === 'EU' ? '歐股 XETRA' : m === 'TW' ? '台指夜盤' : '美股 US';
       pill.textContent = `${base} ${isOpen ? '開盤中' : '休市'}`;
     });
   }
@@ -453,6 +509,68 @@
     el.heroGrid.innerHTML = HERO_SYMBOLS.map((symbol) => {
       const q = state.quotes[symbol];
       const cfg = PROXY_MAP[symbol];
+      const isTxf = symbol === 'TXF-AH';
+
+      if (isTxf) {
+        if (!q || q.price == null) {
+          return `
+            <article class="hero-card">
+              <div class="hero-top">
+                <div>
+                  <div class="symbol-title">台指期夜盤</div>
+                  <div class="symbol-name">TAIFEX 台股期貨盤後（近月）</div>
+                </div>
+                <span class="badge">TAIFEX · 盤後</span>
+              </div>
+              <div class="price-main">--</div>
+              <div class="hero-meta">等待台灣期交所盤後報價更新...</div>
+            </article>
+          `;
+        }
+        const dClass = dirClass(q.change);
+        return `
+          <article class="hero-card">
+            <div class="hero-top">
+              <div>
+                <div class="symbol-title">台指期夜盤</div>
+                <div class="symbol-name">${q.name || 'TAIFEX 台股期貨盤後'}</div>
+              </div>
+              <span class="badge">${q.contract || '近月'} · 盤後</span>
+            </div>
+
+            <div class="price-block">
+              <div class="price-main">${formatNumber(q.price, 0)}</div>
+              <span class="change-pill ${dClass}">
+                ${formatSigned(q.change, 0, ' 點')} (${formatSigned(q.changePct, 2, '%')})
+              </span>
+            </div>
+
+            <div class="hero-meta">
+              <div class="meta-row">
+                <span>參考開盤／昨收</span>
+                <strong>${formatNumber(q.prevClose, 0)}</strong>
+              </div>
+              ${q.high != null && q.low != null ? `
+                <div class="meta-row">
+                  <span>夜盤最高 ／ 最低</span>
+                  <strong>${formatNumber(q.high, 0)} ／ ${formatNumber(q.low, 0)}</strong>
+                </div>
+              ` : ''}
+              ${q.volume != null ? `
+                <div class="meta-row">
+                  <span>夜盤成交口數</span>
+                  <span>${formatNumber(q.volume, 0)} 口</span>
+                </div>
+              ` : ''}
+              <div class="meta-row">
+                <span>期交所報價時間</span>
+                <span>${formatShortDateTime(q.timestamp)}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
       const est = computeEstimatedQuote(symbol);
       const holding = state.holdings[symbol];
 
@@ -666,7 +784,8 @@
     const set = new Set([
       ...HERO_SYMBOLS,
       ...allListSymbols,
-      'SPY', 'QQQ', 'ES=F', 'NQ=F',
+      'SPY', 'QQQM', 'QQQ', 'ES=F', 'NQ=F',
+      'TXF-AH', 'TXF', '^TWII',
       'TWD=X', 'EURUSD=X', 'GBPUSD=X'
     ]);
     return Array.from(set);
@@ -741,8 +860,8 @@
     // 免費方案每分鐘限 8 次，將最多 8 個核心標的打包為單次批次查詢
     const activeSymbols = getActiveList().items.map((w) => w.symbol);
     const prioritySymbols = Array.from(
-      new Set(['CSPX.L', 'XNAS.L', 'SPY', 'QQQ', 'TWD=X', ...activeSymbols])
-    ).filter((s) => !s.includes('=F')).slice(0, 8);
+      new Set(['CSPX.L', 'XNAS.L', 'SPY', 'QQQM', 'TWD=X', ...activeSymbols])
+    ).filter((s) => !s.includes('=F') && !s.startsWith('TXF') && !s.startsWith('^')).slice(0, 8);
 
     const tdMap = {};
     const tdList = prioritySymbols.map((s) => {

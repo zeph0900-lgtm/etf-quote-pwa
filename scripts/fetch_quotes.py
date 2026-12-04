@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 從 Yahoo Finance 抓取英、美、歐股與匯率最新報價與盤中時間序列，
+並從台灣期交所（TAIFEX）官方行情 API 抓取台指期盤後（夜盤）與日盤近月報價，
 輸出至 data/quotes.json 供 GitHub Pages 上的 PWA 開箱即用。
 僅使用 Python 3 標準函式庫，無任何外部套件依賴。
 """
@@ -11,30 +12,38 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 SYMBOLS = [
-    # 核心英股 UCITS ETF（美元計價）
+    # 核心英股／歐股 UCITS ETF（美元與歐元計價）
     "CSPX.L",
     "XNAS.L",
     "VWRA.L",
     "VUAA.L",
-    # 美股對照標的與期貨（用於即時推算校正）
-    "SPY",
-    "QQQ",
-    "ES=F",
-    "NQ=F",
-    # 熱門美股
-    "NVDA",
-    "AAPL",
-    "MSFT",
-    "GOOGL",
-    "TSM",
-    # 歐股與歐元計價 UCITS ETF
+    "CNDX.L",
+    "EQQQ.L",
     "XNAS.DE",
     "SXR8.DE",
     "ASML.AS",
     "SAP.DE",
+    # 美股對照標的與期貨（用於即時推算校正）
+    "SPY",
+    "QQQM",
+    "QQQ",
+    "ES=F",
+    "NQ=F",
+    # 美股科技精選 10 檔（含 QQQM）
+    "SOXX",
+    "NVDA",
+    "AAPL",
+    "MSFT",
+    "AMZN",
+    "GOOGL",
+    "META",
+    "AVGO",
+    "TSM",
+    # 台灣加權指數
+    "^TWII",
     # 匯率
     "TWD=X",
     "EURUSD=X",
@@ -84,7 +93,6 @@ def fetch_symbol(symbol: str) -> dict | None:
         if t is not None and c is not None:
             series.append([int(t), round(float(c), 4)])
 
-    # 若盤後／期貨有更新的最後一筆有效收盤價，取最新者
     if price is None and series:
         ts, price = series[-1]
     if price is None:
@@ -95,7 +103,6 @@ def fetch_symbol(symbol: str) -> dict | None:
     change = price - prev_close
     change_pct = (change / prev_close * 100.0) if prev_close else 0.0
 
-    # 僅保留最近 80 筆 K 線以節省 JSON 大小（足夠涵蓋 5 分鐘線逾 6 小時錨點對齊）
     if len(series) > 80:
         series = series[-80:]
 
@@ -113,13 +120,133 @@ def fetch_symbol(symbol: str) -> dict | None:
     }
 
 
+def parse_float(val) -> float | None:
+    if val is None:
+        return None
+    s = str(val).replace(",", "").strip()
+    if not s or s == "-":
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def parse_taifex_time(date_str: str, time_str: str) -> int:
+    try:
+        d = (date_str or "").strip()
+        t = (time_str or "").strip().zfill(6)
+        if len(d) == 8 and len(t) >= 6:
+            dt = datetime(
+                int(d[0:4]), int(d[4:6]), int(d[6:8]),
+                int(t[0:2]), int(t[2:4]), int(t[4:6]),
+                tzinfo=timezone(timedelta(hours=8)),
+            )
+            return int(dt.timestamp())
+    except ValueError:
+        pass
+    return int(time.time())
+
+
+def fetch_taifex_txf(market_type: str, out_symbol: str, label: str) -> dict | None:
+    """
+    market_type: "1" = 盤後（夜盤）, "0" = 一般（日盤）
+    """
+    url = "https://mis.taifex.com.tw/futures/api/getQuoteList"
+    body = json.dumps({
+        "MarketType": market_type,
+        "SymbolType": "F",
+        "KindID": "1",
+        "CID": "TXF",
+        "ExpireMonth": "",
+        "RowSize": "全部",
+        "PageNo": "",
+        "SortColumn": "",
+        "AscDesc": "A",
+    }).encode("utf-8")
+
+    headers = {
+        **HEADERS,
+        "Content-Type": "application/json",
+        "Origin": "https://mis.taifex.com.tw",
+        "Referer": "https://mis.taifex.com.tw/futures/RegularSession/EquityIndices/FuturesDomestic/",
+    }
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        print(f"[WARN] 抓取 TAIFEX {out_symbol} 失敗: {exc}")
+        return None
+
+    quote_list = payload.get("RtData", {}).get("QuoteList") or []
+    # 挑出近月單式合約（SymbolID 例如 TXFA5 / TXFL6，不含價差合約 '/' 且非現貨 TXF-S）
+    target = None
+    for row in quote_list:
+        sym_id = str(row.get("SymbolID") or "")
+        if "/" in sym_id or sym_id.endswith("-S"):
+            continue
+        if not sym_id.startswith("TXF"):
+            continue
+        last_p = parse_float(row.get("CLastPrice"))
+        ref_p = parse_float(row.get("CRefPrice"))
+        if last_p is not None or ref_p is not None:
+            target = row
+            break
+
+    if not target:
+        print(f"[WARN] TAIFEX {out_symbol} 找不到近月合約")
+        return None
+
+    price = parse_float(target.get("CLastPrice")) or parse_float(target.get("CRefPrice"))
+    prev_close = parse_float(target.get("CRefPrice")) or price
+    if price is None:
+        return None
+
+    change = parse_float(target.get("CDiff"))
+    if change is None:
+        change = price - prev_close
+    change_pct = parse_float(target.get("CDiffRate"))
+    if change_pct is None:
+        change_pct = (change / prev_close * 100.0) if prev_close else 0.0
+
+    ts = parse_taifex_time(target.get("CDate", ""), target.get("CTime", ""))
+    disp_name = str(target.get("DispCName") or label).strip()
+    contract = str(target.get("SymbolID") or "TXF").strip()
+
+    return {
+        "symbol": out_symbol,
+        "name": f"{disp_name}（{'夜盤' if market_type == '1' else '日盤'}）",
+        "contract": contract,
+        "currency": "PTS",
+        "exchange": "TAIFEX",
+        "price": round(price, 2),
+        "prevClose": round(prev_close, 2),
+        "change": round(change, 2),
+        "changePct": round(change_pct, 2),
+        "high": parse_float(target.get("CHighPrice")),
+        "low": parse_float(target.get("CLowPrice")),
+        "volume": parse_float(target.get("CTotalVolume")),
+        "timestamp": ts,
+        "series": [],
+    }
+
+
 def main() -> None:
     quotes = {}
     for sym in SYMBOLS:
         data = fetch_symbol(sym)
         if data:
             quotes[sym] = data
-        time.sleep(0.2)
+        time.sleep(0.18)
+
+    txf_night = fetch_taifex_txf("1", "TXF-AH", "臺股期貨")
+    if txf_night:
+        quotes["TXF-AH"] = txf_night
+
+    txf_day = fetch_taifex_txf("0", "TXF", "臺股期貨")
+    if txf_day:
+        quotes["TXF"] = txf_day
 
     fx = {
         "USD_TWD": quotes.get("TWD=X", {}).get("price"),
@@ -129,7 +256,7 @@ def main() -> None:
 
     output = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
-        "source": "github-actions-yahoo",
+        "source": "github-actions-yahoo-taifex",
         "fx": fx,
         "quotes": quotes,
     }
