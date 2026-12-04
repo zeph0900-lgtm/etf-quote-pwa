@@ -1,7 +1,7 @@
 {
-  "name": "歐美英股即時報價 — CSPX & XNAS",
-  "short_name": "ETF 報價",
-  "description": "英、美、歐股與 UCITS ETF（CSPX.L / XNAS.L）即時推算報價 PWA",
+  "name": "股票報價",
+  "short_name": "股票報價",
+  "description": "台股、美股、歐股與台指期夜盤即時報價 PWA",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

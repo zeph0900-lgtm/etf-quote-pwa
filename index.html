@@ -6,8 +6,8 @@
   <meta name="theme-color" id="themeColorMeta" content="#080d1a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="ETF 報價" />
-  <title>歐美英股即時報價 — CSPX &amp; XNAS</title>
+  <meta name="apple-mobile-web-app-title" content="股票報價" />
+  <title>股票報價</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -19,7 +19,7 @@
       <div class="brand">
         <span class="status-dot" id="statusDot" aria-hidden="true"></span>
         <div class="brand-text">
-          <h1>即時報價</h1>
+          <h1>股票報價</h1>
           <p class="subtitle" id="sourceSummary">載入中...</p>
         </div>
       </div>
@@ -79,16 +79,14 @@
           <button class="chip-btn" type="button" data-quick="CSPX.L">CSPX.L</button>
           <button class="chip-btn" type="button" data-quick="XNAS.L">XNAS.L</button>
           <button class="chip-btn" type="button" data-quick="QQQM">QQQM</button>
-          <button class="chip-btn" type="button" data-quick="SOXX">SOXX</button>
+          <button class="chip-btn" type="button" data-quick="2330.TW">台積電</button>
+          <button class="chip-btn" type="button" data-quick="2412.TW">中華電</button>
+          <button class="chip-btn" type="button" data-quick="0050.TW">0050</button>
           <button class="chip-btn" type="button" data-quick="TXF-AH">台指夜盤</button>
           <button class="chip-btn" type="button" data-quick="NVDA">NVDA</button>
-          <button class="chip-btn" type="button" data-quick="AVGO">AVGO</button>
-          <button class="chip-btn" type="button" data-quick="TSM">TSM</button>
-          <button class="chip-btn" type="button" data-quick="VWRA.L">VWRA.L</button>
-          <button class="chip-btn" type="button" data-quick="ASML.AS">ASML.AS</button>
         </div>
         <p class="hint">
-          美股直接輸入（<code>QQQM</code>），英股加 <code>.L</code>，德股 <code>.DE</code>，荷股 <code>.AS</code>，台指夜盤 <code>TXF-AH</code>。
+          美股直接輸入（<code>QQQM</code>），台股加 <code>.TW</code>，英股 <code>.L</code>，德股 <code>.DE</code>，荷股 <code>.AS</code>。
         </p>
       </form>
 
@@ -185,10 +183,6 @@
           <span>顯示約合台幣（TWD）參考價</span>
           <input type="checkbox" id="showTwdCheckbox" />
         </label>
-
-        <div class="inline-actions" id="installRow" hidden>
-          <button class="secondary-btn" id="installBtn" type="button" style="width:100%;">安裝 App 到手機主畫面</button>
-        </div>
 
         <div class="modal-actions">
           <button class="secondary-btn" id="resetDefaultBtn" type="button">重設預設</button>

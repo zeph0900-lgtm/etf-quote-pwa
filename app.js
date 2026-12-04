@@ -3,8 +3,8 @@
 
   const STORAGE_KEYS = {
     settings: 'etf_pwa_settings_v1',
-    lists: 'etf_pwa_lists_v3',
-    activeListId: 'etf_pwa_active_list_v3',
+    lists: 'etf_pwa_lists_v4',
+    activeListId: 'etf_pwa_active_list_v4',
     heroSymbols: 'etf_pwa_hero_symbols_v1',
     holdings: 'etf_pwa_holdings_v1',
     cache: 'etf_pwa_quote_cache_v1'
@@ -84,15 +84,22 @@
       ]
     },
     {
-      id: 'default-tw-night',
-      name: '台指夜盤',
+      id: 'default-tw',
+      name: '台股',
       items: [
-        { symbol: 'TXF-AH', name: '台指期盤後（夜盤近月）' },
-        { symbol: 'TXF', name: '台指期一般（日盤近月）' },
-        { symbol: '^TWII', name: '台灣加權指數' },
-        { symbol: 'TSM', name: '台積電 ADR' },
-        { symbol: 'NQ=F', name: '小那斯達克期貨' },
-        { symbol: 'ES=F', name: '小標普 500 期貨' }
+        { symbol: 'TXF-AH', name: '台指期夜盤（近月）' },
+        { symbol: 'TXF', name: '台指期日盤（近月）' },
+        { symbol: '^TWII', name: '台灣加權指數（大盤）' },
+        { symbol: '2330.TW', name: '台積電' },
+        { symbol: '2412.TW', name: '中華電' },
+        { symbol: '0050.TW', name: '元大台灣50' },
+        { symbol: '0056.TW', name: '元大高股息' },
+        { symbol: '2317.TW', name: '鴻海' },
+        { symbol: '2454.TW', name: '聯發科' },
+        { symbol: '2308.TW', name: '台達電' },
+        { symbol: '2382.TW', name: '廣達' },
+        { symbol: '2881.TW', name: '富邦金' },
+        { symbol: '2882.TW', name: '國泰金' }
       ]
     }
   ];
@@ -157,8 +164,6 @@
     refreshBtn: document.getElementById('refreshBtn'),
     editModeBtn: document.getElementById('editModeBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
-    installRow: document.getElementById('installRow'),
-    installBtn: document.getElementById('installBtn'),
     manageHeroBtn: document.getElementById('manageHeroBtn'),
     heroModal: document.getElementById('heroModal'),
     closeHeroModalBtn: document.getElementById('closeHeroModalBtn'),
@@ -349,19 +354,27 @@
       }
     };
 
+    const checkTwDayOpen = () => checkOpen('Asia/Taipei', 9 * 60, 13 * 60 + 30);
+
+    const twDay = checkTwDayOpen();
+    const twNight = checkTwNightOpen();
     const status = {
       UK: checkOpen('Europe/London', 8 * 60, 16 * 60 + 30),
       EU: checkOpen('Europe/Berlin', 9 * 60, 17 * 60 + 30),
       US: checkOpen('America/New_York', 9 * 60 + 30, 16 * 60),
-      TW: checkTwNightOpen()
+      TW: twDay || twNight
     };
 
     el.marketBar.querySelectorAll('.market-pill').forEach((pill) => {
       const m = pill.dataset.market;
       const isOpen = status[m];
       pill.classList.toggle('open', isOpen);
-      const base = m === 'UK' ? '英股' : m === 'EU' ? '歐股' : m === 'TW' ? '夜盤' : '美股';
-      pill.textContent = `${base}${isOpen ? '●' : ''}`;
+      if (m === 'TW') {
+        pill.textContent = twDay ? '台股●' : twNight ? '夜盤●' : '台股';
+      } else {
+        const base = m === 'UK' ? '英股' : m === 'EU' ? '歐股' : '美股';
+        pill.textContent = `${base}${isOpen ? '●' : ''}`;
+      }
     });
   }
 
@@ -473,6 +486,7 @@
   function convertToTwd(price, currency) {
     if (price == null || !state.fx.USD_TWD) return null;
     const ccy = (currency || 'USD').toUpperCase();
+    if (ccy === 'TWD' || ccy === 'PTS') return null;
     if (ccy === 'USD') return price * state.fx.USD_TWD;
     if (ccy === 'EUR' && state.fx.EUR_USD) return price * state.fx.EUR_USD * state.fx.USD_TWD;
     if (ccy === 'GBP' && state.fx.GBP_USD) return price * state.fx.GBP_USD * state.fx.USD_TWD;
@@ -807,7 +821,7 @@
     const res = await fetch(`./data/quotes.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    ingestPayload(data, 'cloud', 'GitHub 雲端定時報價');
+    ingestPayload(data, 'cloud', 'GitHub 雲端報價');
   }
 
   async function fetchFromGas() {
@@ -822,7 +836,7 @@
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
     const data = await res.json();
-    ingestPayload(data, 'live', 'Apps Script 即時轉發（Yahoo Finance）');
+    ingestPayload(data, 'live', '即時轉發連線中');
   }
 
   async function refreshQuotes(manual = false) {
@@ -1203,21 +1217,6 @@
       el.holdingModal.hidden = true;
       renderAll();
       showToast(`已清除 ${sym} 持股`);
-    });
-
-    // PWA 安裝按鈕（移至設定面板內，不佔頂部空間）
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      state.deferredPrompt = e;
-      if (el.installRow) el.installRow.hidden = false;
-    });
-
-    el.installBtn.addEventListener('click', async () => {
-      if (!state.deferredPrompt) return;
-      state.deferredPrompt.prompt();
-      await state.deferredPrompt.userChoice;
-      state.deferredPrompt = null;
-      if (el.installRow) el.installRow.hidden = true;
     });
 
     document.addEventListener('visibilitychange', () => {

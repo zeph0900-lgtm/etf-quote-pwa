@@ -17,7 +17,7 @@ function doGet(e) {
     .split(',')
     .map(function (s) { return s.trim().toUpperCase(); })
     .filter(function (s, idx, arr) { return s && arr.indexOf(s) === idx; })
-    .slice(0, 35);
+    .slice(0, 50);
 
   var needTxfNight = symbols.indexOf('TXF-AH') !== -1;
   var needTxfDay = symbols.indexOf('TXF') !== -1;

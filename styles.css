@@ -175,11 +175,13 @@ code {
   color: var(--text);
   border-radius: 9px;
   height: 32px;
-  padding: 0 10px;
+  min-width: max-content;
+  padding: 0 11px;
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  writing-mode: horizontal-tb;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -188,6 +190,7 @@ code {
 
 .icon-btn.square {
   width: 32px;
+  min-width: 32px;
   padding: 0;
   font-size: 0.95rem;
 }
