@@ -66,9 +66,18 @@ function doGet(e) {
 
       var price = meta.regularMarketPrice;
       var ts = meta.regularMarketTime;
-      if (price == null && series.length) {
-        ts = series[series.length - 1][0];
-        price = series[series.length - 1][1];
+      var session = '盤中';
+      if (series.length) {
+        var lastBar = series[series.length - 1];
+        var periods = meta.currentTradingPeriod || {};
+        var regStart = (periods.regular && periods.regular.start) || 0;
+        var regEnd = (periods.regular && periods.regular.end) || 0;
+        if (price == null || (ts != null && lastBar[0] > ts)) {
+          ts = lastBar[0];
+          price = lastBar[1];
+          if (regStart && lastBar[0] < regStart) session = '盤前';
+          else if (regEnd && lastBar[0] >= regEnd) session = '盤後';
+        }
       }
       if (price == null) continue;
 
@@ -81,6 +90,7 @@ function doGet(e) {
         name: meta.shortName || meta.longName || sym,
         currency: meta.currency || 'USD',
         exchange: meta.exchangeName || '',
+        session: session,
         price: Number(price.toFixed(4)),
         prevClose: Number(prevClose.toFixed(4)),
         change: Number(change.toFixed(4)),

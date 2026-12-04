@@ -93,8 +93,20 @@ def fetch_symbol(symbol: str) -> dict | None:
         if t is not None and c is not None:
             series.append([int(t), round(float(c), 4)])
 
-    if price is None and series:
-        ts, price = series[-1]
+    # 若延伸時段（美股盤前／盤後）有比一般盤更新的成交價，自動採用最新延伸價並標註時段
+    session = "盤中"
+    if series:
+        last_bar_ts, last_bar_price = series[-1]
+        periods = meta.get("currentTradingPeriod") or {}
+        reg_start = (periods.get("regular") or {}).get("start") or 0
+        reg_end = (periods.get("regular") or {}).get("end") or 0
+        if price is None or (ts is not None and last_bar_ts > int(ts)):
+            price = last_bar_price
+            ts = last_bar_ts
+            if reg_start and last_bar_ts < reg_start:
+                session = "盤前"
+            elif reg_end and last_bar_ts >= reg_end:
+                session = "盤後"
     if price is None:
         return None
 
@@ -111,6 +123,7 @@ def fetch_symbol(symbol: str) -> dict | None:
         "name": meta.get("shortName") or meta.get("longName") or symbol,
         "currency": meta.get("currency") or "USD",
         "exchange": meta.get("exchangeName") or "",
+        "session": session,
         "price": round(price, 4),
         "prevClose": round(prev_close, 4),
         "change": round(change, 4),

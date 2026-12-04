@@ -3,8 +3,8 @@
 
   const STORAGE_KEYS = {
     settings: 'etf_pwa_settings_v1',
-    lists: 'etf_pwa_lists_v2',
-    activeListId: 'etf_pwa_active_list_v2',
+    lists: 'etf_pwa_lists_v3',
+    activeListId: 'etf_pwa_active_list_v3',
     heroSymbols: 'etf_pwa_hero_symbols_v1',
     holdings: 'etf_pwa_holdings_v1',
     cache: 'etf_pwa_quote_cache_v1'
@@ -53,54 +53,53 @@
 
   const DEFAULT_LISTS = [
     {
-      id: 'default-us-tech',
-      name: '美股科技 (10)',
+      id: 'default-us',
+      name: '美股',
       items: [
         { symbol: 'QQQM', name: 'Invesco NASDAQ 100 ETF' },
         { symbol: 'SOXX', name: 'iShares Semiconductor ETF (費半)' },
-        { symbol: 'NVDA', name: 'NVIDIA Corporation' },
-        { symbol: 'AAPL', name: 'Apple Inc.' },
-        { symbol: 'MSFT', name: 'Microsoft Corporation' },
-        { symbol: 'AMZN', name: 'Amazon.com, Inc.' },
-        { symbol: 'GOOGL', name: 'Alphabet Inc.' },
-        { symbol: 'META', name: 'Meta Platforms, Inc.' },
-        { symbol: 'AVGO', name: 'Broadcom Inc.' },
-        { symbol: 'TSM', name: '台積電 ADR (TSMC)' }
+        { symbol: 'NVDA', name: 'NVIDIA' },
+        { symbol: 'AAPL', name: 'Apple' },
+        { symbol: 'MSFT', name: 'Microsoft' },
+        { symbol: 'AMZN', name: 'Amazon' },
+        { symbol: 'GOOGL', name: 'Alphabet' },
+        { symbol: 'META', name: 'Meta Platforms' },
+        { symbol: 'AVGO', name: 'Broadcom' },
+        { symbol: 'TSM', name: '台積電 ADR' }
       ]
     },
     {
-      id: 'default-eu-uk',
-      name: '歐股追蹤',
+      id: 'default-eu',
+      name: '歐股',
       items: [
-        { symbol: 'CSPX.L', name: 'iShares Core S&P 500 UCITS (美元)' },
-        { symbol: 'XNAS.L', name: 'Xtrackers NASDAQ 100 UCITS (美元)' },
-        { symbol: 'VWRA.L', name: 'Vanguard FTSE All-World UCITS (美元)' },
-        { symbol: 'VUAA.L', name: 'Vanguard S&P 500 UCITS (美元)' },
-        { symbol: 'CNDX.L', name: 'iShares NASDAQ 100 UCITS (美元)' },
-        { symbol: 'EQQU.L', name: 'Invesco EQQQ NASDAQ-100 UCITS (美元)' },
-        { symbol: 'XNAS.DE', name: 'Xtrackers NASDAQ 100 UCITS (歐元)' },
-        { symbol: 'ASML.AS', name: 'ASML Holding N.V. (歐元)' },
+        { symbol: 'CSPX.L', name: 'iShares S&P 500 UCITS (美元)' },
+        { symbol: 'XNAS.L', name: 'Xtrackers NASDAQ 100 (美元)' },
+        { symbol: 'VWRA.L', name: 'Vanguard All-World (美元)' },
+        { symbol: 'VUAA.L', name: 'Vanguard S&P 500 (美元)' },
+        { symbol: 'CNDX.L', name: 'iShares NASDAQ 100 (美元)' },
+        { symbol: 'EQQU.L', name: 'Invesco NASDAQ 100 (美元)' },
+        { symbol: 'XNAS.DE', name: 'Xtrackers NASDAQ 100 (歐元)' },
+        { symbol: 'ASML.AS', name: 'ASML Holding (歐元)' },
         { symbol: 'SAP.DE', name: 'SAP SE (歐元)' }
       ]
     },
     {
-      id: 'default-tw-futures',
-      name: '台指期夜盤',
+      id: 'default-tw-night',
+      name: '台指夜盤',
       items: [
         { symbol: 'TXF-AH', name: '台指期盤後（夜盤近月）' },
         { symbol: 'TXF', name: '台指期一般（日盤近月）' },
-        { symbol: '^TWII', name: '台灣加權指數 (TAIEX)' },
-        { symbol: 'TSM', name: '台積電 ADR (TSMC)' },
-        { symbol: 'NQ=F', name: '小那斯達克期貨 (E-mini Nasdaq)' },
-        { symbol: 'ES=F', name: '小標普 500 期貨 (E-mini S&P)' }
+        { symbol: '^TWII', name: '台灣加權指數' },
+        { symbol: 'TSM', name: '台積電 ADR' },
+        { symbol: 'NQ=F', name: '小那斯達克期貨' },
+        { symbol: 'ES=F', name: '小標普 500 期貨' }
       ]
     }
   ];
 
   const DEFAULT_SETTINGS = {
-    provider: 'github', // 'github' | 'gas' | 'twelvedata'
+    provider: 'github', // 'github' | 'gas'
     gasUrl: '',
-    tdKey: '',
     intervalMs: 60000,
     colorScheme: 'us', // 'us' | 'tw'
     showTwd: true
@@ -121,7 +120,7 @@
     quotes: {},
     fx: { USD_TWD: null, EUR_USD: null, GBP_USD: null },
     meta: { generatedAt: null, sourceLabel: '載入中...' },
-    filter: 'ALL',
+    editMode: false,
     timerId: null,
     loading: false,
     deferredPrompt: null
@@ -155,6 +154,7 @@
     customListsBar: document.getElementById('customListsBar'),
     watchlist: document.getElementById('watchlist'),
     refreshBtn: document.getElementById('refreshBtn'),
+    editModeBtn: document.getElementById('editModeBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
     installBtn: document.getElementById('installBtn'),
     manageListsBtn: document.getElementById('manageListsBtn'),
@@ -174,8 +174,6 @@
     gasUrlField: document.getElementById('gasUrlField'),
     gasUrlInput: document.getElementById('gasUrlInput'),
     copyGasCodeBtn: document.getElementById('copyGasCodeBtn'),
-    tdKeyField: document.getElementById('tdKeyField'),
-    tdKeyInput: document.getElementById('tdKeyInput'),
     intervalSelect: document.getElementById('intervalSelect'),
     colorSchemeSelect: document.getElementById('colorSchemeSelect'),
     showTwdCheckbox: document.getElementById('showTwdCheckbox'),
@@ -346,8 +344,8 @@
       const m = pill.dataset.market;
       const isOpen = status[m];
       pill.classList.toggle('open', isOpen);
-      const base = m === 'UK' ? '英股 LSE' : m === 'EU' ? '歐股 XETRA' : m === 'TW' ? '台指夜盤' : '美股 US';
-      pill.textContent = `${base} ${isOpen ? '開盤中' : '休市'}`;
+      const base = m === 'UK' ? '英股' : m === 'EU' ? '歐股' : m === 'TW' ? '台指夜盤' : '美股';
+      pill.textContent = `${base}${isOpen ? '●' : ''}`;
     });
   }
 
@@ -510,87 +508,76 @@
   }
 
   function renderHeroCards() {
-    el.heroGrid.innerHTML = state.heroSymbols.map((symbol) => {
+    el.heroGrid.innerHTML = state.heroSymbols.map((symbol, idx) => {
       const q = state.quotes[symbol];
       const cfg = PROXY_MAP[symbol];
       const isTxf = symbol === 'TXF-AH' || symbol === 'TXF';
 
+      const editBar = state.editMode ? `
+        <div class="edit-controls">
+          <button class="ctrl-btn" type="button" data-hero-action="up" data-symbol="${symbol}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button class="ctrl-btn" type="button" data-hero-action="down" data-symbol="${symbol}" ${idx === state.heroSymbols.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="ctrl-btn danger" type="button" data-hero-action="remove" data-symbol="${symbol}">✕</button>
+        </div>
+      ` : '';
+
       if (isTxf) {
+        const title = symbol === 'TXF-AH' ? '台指夜盤' : '台指日盤';
         if (!q || q.price == null) {
           return `
             <article class="hero-card">
-              <div class="hero-top">
-                <div>
-                  <div class="symbol-title">${symbol === 'TXF-AH' ? '台指期夜盤' : '台指期日盤'}</div>
-                  <div class="symbol-name">TAIFEX 台股期貨（近月）</div>
+              <div class="hero-head">
+                <div class="hero-title-group">
+                  <span class="symbol-title">${title}</span>
+                  <span class="badge">TAIFEX</span>
                 </div>
-                <span class="badge">TAIFEX</span>
+                ${editBar}
               </div>
               <div class="price-main">--</div>
-              <div class="hero-meta">等待台灣期交所報價更新...</div>
             </article>
           `;
         }
         const dClass = dirClass(q.change);
+        const hiLo = q.high != null && q.low != null
+          ? `高低 ${formatNumber(q.high, 0)} / ${formatNumber(q.low, 0)}`
+          : `昨收 ${formatNumber(q.prevClose, 0)}`;
+        const volText = q.volume != null ? `${formatNumber(q.volume, 0)} 口` : formatShortDateTime(q.timestamp);
+
         return `
           <article class="hero-card">
-            <div class="hero-top">
-              <div>
-                <div class="symbol-title">${symbol === 'TXF-AH' ? '台指期夜盤' : '台指期日盤'}</div>
-                <div class="symbol-name">${q.name || 'TAIFEX 台股期貨'}</div>
+            <div class="hero-head">
+              <div class="hero-title-group">
+                <span class="symbol-title">${title}</span>
+                <span class="badge">${q.contract || '近月'}</span>
               </div>
-              <span class="badge">${q.contract || '近月'} · ${symbol === 'TXF-AH' ? '盤後' : '日盤'}</span>
+              ${editBar}
             </div>
-
-            <div class="price-block">
+            <div class="hero-price-row">
               <div class="price-main">${formatNumber(q.price, 0)}</div>
-              <span class="change-pill ${dClass}">
-                ${formatSigned(q.change, 0, ' 點')} (${formatSigned(q.changePct, 2, '%')})
-              </span>
+              <span class="change-pill ${dClass}">${formatSigned(q.change, 0)} (${formatSigned(q.changePct, 2, '%')})</span>
             </div>
-
-            <div class="hero-meta">
-              <div class="meta-row">
-                <span>參考開盤／昨收</span>
-                <strong>${formatNumber(q.prevClose, 0)}</strong>
-              </div>
-              ${q.high != null && q.low != null ? `
-                <div class="meta-row">
-                  <span>最高 ／ 最低</span>
-                  <strong>${formatNumber(q.high, 0)} ／ ${formatNumber(q.low, 0)}</strong>
-                </div>
-              ` : ''}
-              ${q.volume != null ? `
-                <div class="meta-row">
-                  <span>成交口數</span>
-                  <span>${formatNumber(q.volume, 0)} 口</span>
-                </div>
-              ` : ''}
-              <div class="meta-row">
-                <span>期交所報價時間</span>
-                <span>${formatShortDateTime(q.timestamp)}</span>
-              </div>
+            <div class="hero-subline">
+              <span>${hiLo}</span>
+              <strong>${volText}</strong>
             </div>
           </article>
         `;
       }
 
       const est = computeEstimatedQuote(symbol);
-      const holding = state.holdings[symbol];
       const market = detectMarket(symbol);
 
       if (!q || q.price == null) {
         return `
           <article class="hero-card">
-            <div class="hero-top">
-              <div>
-                <div class="symbol-title">${symbol}</div>
-                <div class="symbol-name">${cfg?.name || symbol}</div>
+            <div class="hero-head">
+              <div class="hero-title-group">
+                <span class="symbol-title">${symbol}</span>
+                <span class="badge">${marketLabel(market)}</span>
               </div>
-              <span class="badge">${marketLabel(market)}</span>
+              ${editBar}
             </div>
             <div class="price-main">--</div>
-            <div class="hero-meta">等待報價資料更新...</div>
           </article>
         `;
       }
@@ -598,65 +585,28 @@
       const dClass = dirClass(est?.displayChangePct);
       const ccy = q.currency || cfg?.currency || 'USD';
       const twdPrice = state.settings.showTwd ? convertToTwd(est.displayPrice, ccy) : null;
-      const sparkSeries = q.series && q.series.length > 2
-        ? q.series
-        : (cfg ? (state.quotes[cfg.primaryProxy]?.series || []) : []);
-
-      let holdingHtml = '';
-      if (holding && holding.shares > 0) {
-        const mv = est.displayPrice * holding.shares;
-        const costTotal = (holding.cost || 0) * holding.shares;
-        const pnl = holding.cost > 0 ? mv - costTotal : null;
-        const pnlPct = costTotal > 0 ? (pnl / costTotal) * 100 : null;
-        const pClass = dirClass(pnl);
-        holdingHtml = `
-          <div class="holding-bar">
-            <span>持股 ${formatNumber(holding.shares, 2)} 股 · 市值 ${currencySymbol(ccy)}${formatNumber(mv)}</span>
-            ${pnl !== null ? `<span class="change-pill ${pClass}">${formatSigned(pnl)} (${formatSigned(pnlPct, 2, '%')})</span>` : ''}
-          </div>
-        `;
-      }
+      const leftMeta = est.isEstimated
+        ? `官方 ${currencySymbol(ccy)}${formatNumber(q.price)} · 連動 ${est.proxySymbol}`
+        : `${q.name || symbol}`;
+      const rightMeta = twdPrice ? `≈ NT$ ${formatNumber(twdPrice, 0)}` : formatShortDateTime(q.timestamp);
 
       return `
         <article class="hero-card">
-          <div class="hero-top">
-            <div>
-              <div class="symbol-title">${symbol}</div>
-              <div class="symbol-name">${q.name || cfg?.name || symbol}</div>
+          <div class="hero-head">
+            <div class="hero-title-group">
+              <span class="symbol-title">${symbol}</span>
+              <span class="badge">${est.isEstimated ? '推算' : ccy}</span>
             </div>
-            <span class="badge">${est.isEstimated ? '即時推算' : marketLabel(market)} · ${ccy}</span>
+            ${editBar}
           </div>
-
-          <div class="price-block">
-            <div class="price-main">
-              <span class="price-currency">${currencySymbol(ccy)}</span>${formatNumber(est.displayPrice)}
-            </div>
-            <span class="change-pill ${dClass}">
-              ${formatSigned(est.displayChange)} (${formatSigned(est.displayChangePct, 2, '%')})
-            </span>
+          <div class="hero-price-row">
+            <div class="price-main"><span class="price-currency">${currencySymbol(ccy)}</span>${formatNumber(est.displayPrice)}</div>
+            <span class="change-pill ${dClass}">${formatSigned(est.displayChange)} (${formatSigned(est.displayChangePct, 2, '%')})</span>
           </div>
-
-          ${twdPrice ? `<div class="twd-line">約合台幣 NT$ ${formatNumber(twdPrice, 0)}</div>` : ''}
-
-          ${renderSparkline(sparkSeries, dClass === 'flat' ? null : dClass === 'up')}
-
-          <div class="hero-meta">
-            <div class="meta-row">
-              <span>LSE 官方價（15m 延遲）</span>
-              <strong>${currencySymbol(ccy)}${formatNumber(q.price)} (${formatSigned(q.changePct, 2, '%')})</strong>
-            </div>
-            <div class="meta-row">
-              <span>官方報價時間</span>
-              <span>${formatShortDateTime(q.timestamp)}</span>
-            </div>
-            ${est.methodText ? `
-              <div class="meta-row">
-                <span>推算依據</span>
-                <span>${est.methodText}</span>
-              </div>
-            ` : ''}
+          <div class="hero-subline">
+            <span>${leftMeta}</span>
+            <strong>${rightMeta}</strong>
           </div>
-          ${holdingHtml}
         </article>
       `;
     }).join('');
@@ -698,17 +648,14 @@
   function renderWatchlist() {
     renderCustomListsBar();
     const activeList = getActiveList();
-    const filtered = activeList.items.filter((item) => {
-      if (state.filter === 'ALL') return true;
-      return detectMarket(item.symbol) === state.filter;
-    });
+    const items = activeList.items;
 
-    if (filtered.length === 0) {
-      el.watchlist.innerHTML = `<div class="empty-state">「${activeList.name}」在此市場分類目前沒有標的，點上方「＋ 新增標的」加入。</div>`;
+    if (items.length === 0) {
+      el.watchlist.innerHTML = `<div class="empty-state">「${activeList.name}」目前沒有標的，點上方「＋ 標的」加入。</div>`;
       return;
     }
 
-    el.watchlist.innerHTML = filtered.map((item) => {
+    el.watchlist.innerHTML = items.map((item, idx) => {
       const sym = item.symbol;
       const q = state.quotes[sym];
       const market = detectMarket(sym);
@@ -718,52 +665,59 @@
       const price = est ? est.displayPrice : q?.price;
       const changePct = est ? est.displayChangePct : q?.changePct;
       const change = est ? est.displayChange : q?.change;
-      const ccy = q?.currency || (market === 'EU' ? 'EUR' : 'USD');
+      const ccy = q?.currency || (market === 'EU' ? 'EUR' : market === 'TW' ? 'PTS' : 'USD');
       const dClass = dirClass(changePct);
+      const digits = ccy === 'PTS' ? 0 : 2;
       const twdPrice = state.settings.showTwd && price != null ? convertToTwd(price, ccy) : null;
+      const isPinned = state.heroSymbols.includes(sym);
 
-      let holdingSummary = '點擊設定持股';
+      let holdingLine = '';
       if (holding && holding.shares > 0 && price != null) {
         const mv = price * holding.shares;
         const pnl = holding.cost > 0 ? mv - holding.cost * holding.shares : null;
-        holdingSummary = `持股 ${holding.shares} 股 · ${currencySymbol(ccy)}${formatNumber(mv)}${pnl !== null ? ` (${formatSigned(pnl)})` : ''}`;
+        holdingLine = `
+          <div class="quote-holding-line">
+            <span>持股 ${holding.shares} 股 · 市值 ${currencySymbol(ccy)}${formatNumber(mv)}</span>
+            ${pnl !== null ? `<span>損益 ${formatSigned(pnl)}</span>` : ''}
+          </div>
+        `;
       }
 
-      const isPinned = state.heroSymbols.includes(sym);
+      const editBar = state.editMode ? `
+        <div class="quote-edit-bar">
+          <button class="ctrl-btn" type="button" data-action="move-up" data-symbol="${sym}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button class="ctrl-btn" type="button" data-action="move-down" data-symbol="${sym}" ${idx === items.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="ctrl-btn ${isPinned ? 'pinned' : ''}" type="button" data-action="pin" data-symbol="${sym}">${isPinned ? '★ 已釘選' : '☆ 釘選看板'}</button>
+          <button class="ctrl-btn danger" type="button" data-action="remove" data-symbol="${sym}">移除</button>
+        </div>
+      ` : '';
 
       return `
         <div class="quote-row" data-symbol="${sym}">
-          <div class="quote-left">
-            <div class="quote-sym-line">
-              <span class="quote-sym">${sym}</span>
-              <span class="market-tag">${marketLabel(market)}</span>
-              ${est?.isEstimated ? '<span class="market-tag">推算</span>' : ''}
+          <div class="quote-main-tap" data-action="holding" data-symbol="${sym}">
+            <div class="quote-left">
+              <div class="quote-sym-line">
+                <span class="quote-sym">${sym === 'TXF-AH' ? '台指夜盤' : sym === 'TXF' ? '台指日盤' : sym}</span>
+                ${est?.isEstimated ? '<span class="market-tag">推算</span>' : ''}
+                ${q?.session && q.session !== '盤中' ? `<span class="market-tag">${q.session}</span>` : ''}
+              </div>
+              <div class="quote-name">${item.name || q?.name || sym}</div>
             </div>
-            <div class="quote-name">${q?.name || item.name || sym}</div>
-          </div>
 
-          <div class="quote-right">
-            <div class="quote-price">
-              ${price != null ? `${currencySymbol(ccy)}${formatNumber(price)}` : '--'}
-            </div>
-            <div class="quote-sub">
-              <span class="change-pill ${dClass}" style="padding:2px 7px;font-size:0.74rem;">
-                ${changePct != null ? `${formatSigned(change)} (${formatSigned(changePct, 2, '%')})` : '無報價'}
-              </span>
-            </div>
-            ${twdPrice ? `<div class="quote-sub">≈ NT$ ${formatNumber(twdPrice, 0)}</div>` : ''}
-          </div>
-
-          <div class="quote-footer">
-            <span>${q?.timestamp ? `更新 ${formatShortDateTime(q.timestamp)}` : '需切換即時源以抓取此自訂代號'}</span>
-            <div class="row-actions">
-              <button class="mini-btn" type="button" data-action="move-up" data-symbol="${sym}" title="上移">↑</button>
-              <button class="mini-btn" type="button" data-action="move-down" data-symbol="${sym}" title="下移">↓</button>
-              <button class="mini-btn ${isPinned ? 'pinned' : ''}" type="button" data-action="pin" data-symbol="${sym}">${isPinned ? '★ 已釘選' : '☆ 釘選看板'}</button>
-              <button class="mini-btn" type="button" data-action="holding" data-symbol="${sym}">${holdingSummary}</button>
-              <button class="mini-btn danger" type="button" data-action="remove" data-symbol="${sym}">移除</button>
+            <div class="quote-right">
+              <div class="quote-price">
+                ${price != null ? `${currencySymbol(ccy)}${formatNumber(price, digits)}` : '--'}
+              </div>
+              <div class="quote-change-row">
+                ${twdPrice ? `<span class="quote-twd">≈NT$${formatNumber(twdPrice, 0)}</span>` : ''}
+                <span class="change-pill ${dClass}" style="padding:2px 7px;font-size:0.74rem;">
+                  ${changePct != null ? formatSigned(changePct, 2, '%') : '--'}
+                </span>
+              </div>
             </div>
           </div>
+          ${holdingLine}
+          ${editBar}
         </div>
       `;
     }).join('');
@@ -846,85 +800,14 @@
     ingestPayload(data, 'live', 'Apps Script 即時轉發（Yahoo Finance）');
   }
 
-  // Twelve Data 代號格式轉換：CSPX.L -> CSPX:LSE、XNAS.DE -> XNAS:XETR
-  function toTwelveDataSymbol(sym) {
-    if (sym.endsWith('.L')) return `${sym.slice(0, -2)}:LSE`;
-    if (sym.endsWith('.DE')) return `${sym.slice(0, -3)}:XETR`;
-    if (sym.endsWith('.AS')) return `${sym.slice(0, -3)}:XAMS`;
-    if (sym.endsWith('.PA')) return `${sym.slice(0, -3)}:XPAR`;
-    if (sym === 'TWD=X') return 'USD/TWD';
-    if (sym === 'EURUSD=X') return 'EUR/USD';
-    if (sym === 'GBPUSD=X') return 'GBP/USD';
-    return sym;
-  }
-
-  async function fetchFromTwelveData() {
-    const apiKey = (state.settings.tdKey || '').trim();
-    if (!apiKey) {
-      showToast('尚未填寫 Twelve Data API Key，先改用 GitHub 雲端報價');
-      return fetchFromGitHubJson();
-    }
-
-    // 免費方案每分鐘限 8 次，將最多 8 個核心標的打包為單次批次查詢
-    const activeSymbols = getActiveList().items.map((w) => w.symbol);
-    const prioritySymbols = Array.from(
-      new Set(['CSPX.L', 'XNAS.L', 'SPY', 'QQQM', 'TWD=X', ...activeSymbols])
-    ).filter((s) => !s.includes('=F') && !s.startsWith('TXF') && !s.startsWith('^')).slice(0, 8);
-
-    const tdMap = {};
-    const tdList = prioritySymbols.map((s) => {
-      const mapped = toTwelveDataSymbol(s);
-      tdMap[mapped] = s;
-      return mapped;
-    });
-
-    const url = `https://api.twelvedata.com/quote?symbol=${encodeURIComponent(tdList.join(','))}&apikey=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`Twelve Data HTTP ${res.status}`);
-    const raw = await res.json();
-
-    if (raw.status === 'error') {
-      throw new Error(raw.message || 'Twelve Data 回傳錯誤');
-    }
-
-    const quotes = {};
-    const entries = tdList.length === 1 ? { [tdList[0]]: raw } : raw;
-    for (const [tdSym, info] of Object.entries(entries)) {
-      const origSym = tdMap[tdSym] || tdSym;
-      if (!info || info.status === 'error' || !info.close) continue;
-      const price = parseFloat(info.close);
-      const prevClose = parseFloat(info.previous_close || info.close);
-      const change = parseFloat(info.change || (price - prevClose));
-      const changePct = parseFloat(info.percent_change || (prevClose ? ((price - prevClose) / prevClose) * 100 : 0));
-      quotes[origSym] = {
-        symbol: origSym,
-        name: info.name || origSym,
-        currency: info.currency || 'USD',
-        price,
-        prevClose,
-        change,
-        changePct,
-        timestamp: info.timestamp ? Number(info.timestamp) : Math.floor(Date.now() / 1000)
-      };
-    }
-
-    ingestPayload(
-      { generatedAt: new Date().toISOString(), quotes },
-      'live',
-      'Twelve Data 即時直連'
-    );
-  }
-
   async function refreshQuotes(manual = false) {
     if (state.loading) return;
     state.loading = true;
-    el.refreshBtn.classList.add('spinning');
+    if (manual) el.refreshBtn.classList.add('spinning');
 
     try {
       if (state.settings.provider === 'gas') {
         await fetchFromGas();
-      } else if (state.settings.provider === 'twelvedata') {
-        await fetchFromTwelveData();
       } else {
         await fetchFromGitHubJson();
       }
@@ -950,9 +833,8 @@
   }
 
   function syncSettingsForm() {
-    el.providerSelect.value = state.settings.provider;
+    el.providerSelect.value = state.settings.provider === 'gas' ? 'gas' : 'github';
     el.gasUrlInput.value = state.settings.gasUrl || '';
-    el.tdKeyInput.value = state.settings.tdKey || '';
     el.intervalSelect.value = String(state.settings.intervalMs);
     el.colorSchemeSelect.value = state.settings.colorScheme;
     el.showTwdCheckbox.checked = Boolean(state.settings.showTwd);
@@ -960,9 +842,7 @@
   }
 
   function toggleProviderFields() {
-    const p = el.providerSelect.value;
-    el.gasUrlField.hidden = p !== 'gas';
-    el.tdKeyField.hidden = p !== 'twelvedata';
+    el.gasUrlField.hidden = el.providerSelect.value !== 'gas';
   }
 
   function openHoldingModal(symbol) {
@@ -976,6 +856,35 @@
 
   function bindEvents() {
     el.refreshBtn.addEventListener('click', () => refreshQuotes(true));
+
+    el.editModeBtn.addEventListener('click', () => {
+      state.editMode = !state.editMode;
+      el.editModeBtn.classList.toggle('active', state.editMode);
+      el.editModeBtn.textContent = state.editMode ? '完成' : '編輯';
+      renderAll();
+    });
+
+    el.heroGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-hero-action]');
+      if (!btn) return;
+      const { heroAction, symbol } = btn.dataset;
+      const idx = state.heroSymbols.indexOf(symbol);
+      if (idx < 0) return;
+
+      if (heroAction === 'remove') {
+        if (state.heroSymbols.length <= 1) {
+          showToast('核心看板至少須保留 1 檔標的');
+          return;
+        }
+        state.heroSymbols.splice(idx, 1);
+      } else if (heroAction === 'up' && idx > 0) {
+        [state.heroSymbols[idx - 1], state.heroSymbols[idx]] = [state.heroSymbols[idx], state.heroSymbols[idx - 1]];
+      } else if (heroAction === 'down' && idx < state.heroSymbols.length - 1) {
+        [state.heroSymbols[idx + 1], state.heroSymbols[idx]] = [state.heroSymbols[idx], state.heroSymbols[idx + 1]];
+      }
+      saveJSON(STORAGE_KEYS.heroSymbols, state.heroSymbols);
+      renderAll();
+    });
 
     el.settingsBtn.addEventListener('click', () => {
       syncSettingsForm();
@@ -997,7 +906,6 @@
       state.settings = {
         provider: el.providerSelect.value,
         gasUrl: el.gasUrlInput.value.trim(),
-        tdKey: el.tdKeyInput.value.trim(),
         intervalMs: Number(el.intervalSelect.value),
         colorScheme: el.colorSchemeSelect.value,
         showTwd: el.showTwdCheckbox.checked
@@ -1142,19 +1050,10 @@
       }
     });
 
-    document.querySelectorAll('.filter-tabs .tab').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.filter-tabs .tab').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.filter = btn.dataset.filter;
-        renderWatchlist();
-      });
-    });
-
     el.watchlist.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const { action, symbol } = btn.dataset;
+      const target = e.target.closest('[data-action]');
+      if (!target) return;
+      const { action, symbol } = target.dataset;
       const activeList = getActiveList();
 
       if (action === 'remove') {
@@ -1163,6 +1062,7 @@
         renderWatchlist();
         showToast(`已從「${activeList.name}」移除 ${symbol}`);
       } else if (action === 'holding') {
+        if (state.editMode) return;
         openHoldingModal(symbol);
       } else if (action === 'pin') {
         const idx = state.heroSymbols.indexOf(symbol);

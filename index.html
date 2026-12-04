@@ -25,14 +25,15 @@
       </div>
       <div class="topbar-actions">
         <button class="icon-btn" id="installBtn" type="button" title="安裝到主畫面" hidden>安裝</button>
+        <button class="icon-btn" id="editModeBtn" type="button" title="編輯排序與釘選">編輯</button>
         <button class="icon-btn" id="refreshBtn" type="button" title="立即刷新" aria-label="立即刷新">↻</button>
         <button class="icon-btn" id="settingsBtn" type="button" title="設定" aria-label="設定">⚙</button>
       </div>
     </div>
     <div class="market-bar" id="marketBar">
-      <span class="market-pill" data-market="UK">英股 LSE</span>
-      <span class="market-pill" data-market="EU">歐股 XETRA</span>
-      <span class="market-pill" data-market="US">美股 US</span>
+      <span class="market-pill" data-market="UK">英股</span>
+      <span class="market-pill" data-market="EU">歐股</span>
+      <span class="market-pill" data-market="US">美股</span>
       <span class="market-pill" data-market="TW">台指夜盤</span>
       <span class="fx-pill" id="fxPill">USD/TWD --</span>
     </div>
@@ -41,7 +42,7 @@
   <main class="container">
     <section class="hero-section" aria-label="核心追蹤標的">
       <div class="section-header">
-        <h2>核心即時看板（可於下方釘選調整）</h2>
+        <h2>核心即時看板</h2>
         <span class="update-time" id="lastUpdate">--:--:--</span>
       </div>
       <div class="hero-grid" id="heroGrid">
@@ -49,17 +50,17 @@
       </div>
     </section>
 
-    <section class="watchlist-section" aria-label="英美歐股觀察清單">
+    <section class="watchlist-section" aria-label="自建觀察清單">
       <div class="section-header">
-        <h2>自建清單與自選標的</h2>
+        <h2>觀察清單</h2>
         <div class="section-actions">
           <button class="text-btn" id="manageListsBtn" type="button">管理清單</button>
-          <button class="text-btn" id="toggleAddBtn" type="button">＋ 新增標的</button>
+          <button class="text-btn" id="toggleAddBtn" type="button">＋ 標的</button>
         </div>
       </div>
 
       <div class="custom-lists-bar" id="customListsBar" role="tablist" aria-label="自建清單">
-        <!-- 由 app.js 動態渲染自建清單頁籤與 ＋ 新建清單按鈕 -->
+        <!-- 由 app.js 動態渲染 美股 / 歐股 / 台指夜盤 與 ＋ 新建 -->
       </div>
 
       <form class="add-form" id="addForm" hidden>
@@ -89,17 +90,9 @@
           <button class="chip-btn" type="button" data-quick="ASML.AS">ASML.AS</button>
         </div>
         <p class="hint">
-          規則：美股直接輸入（如 <code>QQQ</code>），英股加 <code>.L</code>，德股加 <code>.DE</code>，荷股加 <code>.AS</code>，法股加 <code>.PA</code>。
+          規則：美股直接輸入（如 <code>QQQM</code>），英股加 <code>.L</code>，德股加 <code>.DE</code>，荷股加 <code>.AS</code>，法股加 <code>.PA</code>。
         </p>
       </form>
-
-      <div class="filter-tabs" role="tablist" aria-label="市場篩選">
-        <button class="tab active" type="button" data-filter="ALL">全部</button>
-        <button class="tab" type="button" data-filter="US">美股 US</button>
-        <button class="tab" type="button" data-filter="UK">英股 UK</button>
-        <button class="tab" type="button" data-filter="EU">歐股 EU</button>
-        <button class="tab" type="button" data-filter="TW">台指 TW</button>
-      </div>
 
       <div class="watchlist" id="watchlist">
         <!-- 由 app.js 動態渲染 -->
@@ -107,9 +100,9 @@
     </section>
 
     <section class="info-card">
-      <h3>即時推算原理說明</h3>
+      <h3>操作與推算說明</h3>
       <p>
-        倫敦證交所（LSE）免費公開報價固定延遲約 15 分鐘。本 App 會比對 <strong>CSPX.L / XNAS.L</strong> 最新一筆官方報價時間戳記，並對齊同一刻的美股對應標的（<strong>SPY / QQQ</strong> 或期貨 <strong>ES=F / NQ=F</strong>）價位，自動推算最近 15 分鐘與倫敦收盤後美股續盤期間的<strong>即時參考價</strong>。
+        點右上角 <strong>「編輯」</strong> 可調整頂部核心看板與清單標的的順序、釘選或移除；點任意標的列可設定持股試算。<code>CSPX.L</code> 與 <code>XNAS.L</code> 會自動對齊 LSE 報價時間與美股／期貨價位推算即時參考價。
       </p>
     </section>
   </main>
@@ -125,9 +118,8 @@
         <div class="field">
           <label for="providerSelect">報價資料來源</label>
           <select id="providerSelect">
-            <option value="github">GitHub 雲端定時報價（免設定、開箱即用）</option>
-            <option value="gas">Google Apps Script 即時轉發（免 API Key、支援全部自選股）</option>
-            <option value="twelvedata">Twelve Data API（前端直連、需免費 API Key）</option>
+            <option value="github">GitHub 雲端定時報價（免設定、約 10 分鐘更新）</option>
+            <option value="gas">Google Apps Script 即時轉發（免 API Key、秒級更新）</option>
           </select>
         </div>
 
@@ -143,19 +135,6 @@
           </div>
           <p class="hint">
             部署步驟：前往 <code>script.google.com</code> → 新增專案 → 貼上複製的程式碼 → 右上「部署」→「新增部署作業」→ 選「網頁應用程式」、誰可以存取選「所有人」→ 複製 <code>/exec</code> 網址貼回上方即可秒級刷新。
-          </p>
-        </div>
-
-        <div class="field" id="tdKeyField" hidden>
-          <label for="tdKeyInput">Twelve Data API Key</label>
-          <input
-            type="password"
-            id="tdKeyInput"
-            placeholder="貼上你的免費 Twelve Data API Key"
-            autocomplete="off"
-          />
-          <p class="hint">
-            金鑰只保存在你手機本機瀏覽器（localStorage），不會上傳到任何伺服器。免費方案每分鐘限 8 次查詢，建議更新間隔設 60 秒以上。
           </p>
         </div>
 
@@ -204,15 +183,13 @@
           <input
             type="text"
             id="newListNameInput"
-            placeholder="輸入新清單名稱，例如：長期定期定額"
-            maxlength="24"
+            placeholder="輸入新清單名稱，例如：定期定額"
+            maxlength="20"
             required
           />
           <button class="primary-btn" type="submit">新建</button>
         </form>
-        <div class="list-manager" id="listManager">
-          <!-- 由 app.js 動態渲染 -->
-        </div>
+        <div class="list-manager" id="listManager"></div>
         <p class="hint">清單與自選標的皆保存在手機本機，切換不同清單即可分類查看報價。</p>
       </div>
     </div>
@@ -235,7 +212,7 @@
           <label for="holdingCost">平均買進成本（原計價幣別）</label>
           <input type="number" id="holdingCost" step="any" min="0" placeholder="例如 610.50" />
         </div>
-        <p class="hint">持股資料只儲存在你的手機本機（localStorage），不會同步到網路。</p>
+        <p class="hint">持股資料只儲存在你的手機本機，不會同步到網路。</p>
         <div class="modal-actions">
           <button class="secondary-btn" id="clearHoldingBtn" type="button">清除持股</button>
           <button class="primary-btn" type="submit">儲存</button>
