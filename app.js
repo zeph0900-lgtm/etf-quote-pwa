@@ -1003,28 +1003,32 @@
       ...activeItems
     ]);
 
-    // 智慧省額度分工：
-    // 1. 歐股 (.L) 已由 GitHub 每 10 分鐘免費提供基準價，除非目前尚無報價，否則不耗 Google 額度
-    // 2. 美股若已連上 Finnhub WebSocket 且處於美股盤中且已有昨收基準，不重複耗 Google 額度
+    // 智慧省額度分工（僅在資料未過期且 15 分鐘內更新過時才略過）：
+    // 1. 預設歐股 6 檔已由 GitHub 提供近期基準價（15 分鐘內），不重複耗 Google 額度
+    // 2. 美股若已連上 Finnhub WebSocket 且處於美股盤中且已有當日昨收基準，不重複耗 Google 額度
+    const nowSec = Math.floor(Date.now() / 1000);
     const skipWsUs = state.wsConnected && isUsRegularHoursNow();
     const filtered = [];
     for (const sym of allNeeded) {
       const existing = state.quotes[sym];
-      if (PROXY_MAP[sym] && existing && existing.price != null) {
+      const isFreshEnough = existing && !existing.fromStaleCache && existing.timestamp && (nowSec - existing.timestamp) < 1800;
+      if (PROXY_MAP[sym] && existing && existing.price != null && isFreshEnough) {
         continue;
       }
-      if (skipWsUs && state.wsSubscribed.has(sym) && existing && existing.prevClose != null) {
+      if (skipWsUs && state.wsSubscribed.has(sym) && existing && existing.prevClose != null && !existing.fromStaleCache) {
         continue;
       }
       filtered.push(sym);
     }
 
-    // 確保台指夜盤若在看板或目前清單一定納入
     return filtered;
   }
 
   function ingestPayload(payload, statusType, label) {
     if (!payload || !payload.quotes) return;
+    let newestTs = state.meta.generatedAt ? new Date(state.meta.generatedAt).getTime() : 0;
+    const incomingGenMs = payload.generatedAt ? new Date(payload.generatedAt).getTime() : Date.now();
+
     for (const [sym, incoming] of Object.entries(payload.quotes)) {
       const existing = state.quotes[sym];
       // 保留既有 52 週高低點與分時序列，避免證交所批次更新時洗掉 GitHub 基準資料
@@ -1033,14 +1037,16 @@
         low52: incoming.low52 ?? existing.low52 ?? null,
         series: (Array.isArray(incoming.series) && incoming.series.length > 0) ? incoming.series : (existing.series || [])
       } : {};
-      // 若 WebSocket 剛收到比輪詢更新的逐筆成交價，保留最新價並合併基本欄位與時間序列
-      if (
+
+      // 嚴格時間戳記保護：絕不用較舊的報價覆蓋較新的報價（無論來自 GitHub、Apps Script 或 Finnhub）
+      const existingIsNewer =
         existing &&
-        existing.wsLive &&
+        !existing.fromStaleCache &&
         existing.timestamp &&
         incoming.timestamp &&
-        existing.timestamp > incoming.timestamp
-      ) {
+        existing.timestamp > incoming.timestamp;
+
+      if (existingIsNewer) {
         const prev = incoming.prevClose || existing.prevClose || existing.price;
         const chg = existing.price - prev;
         const chgPct = prev > 0 ? (chg / prev) * 100 : 0;
@@ -1052,10 +1058,11 @@
           change: chg,
           changePct: chgPct,
           timestamp: existing.timestamp,
-          wsLive: true
+          wsLive: Boolean(existing.wsLive),
+          fromStaleCache: false
         };
       } else {
-        state.quotes[sym] = { ...incoming, ...preserved };
+        state.quotes[sym] = { ...incoming, ...preserved, fromStaleCache: false };
       }
     }
 
@@ -1067,8 +1074,10 @@
     if (state.quotes['EURUSD=X']?.price) state.fx.EUR_USD = state.quotes['EURUSD=X'].price;
     if (state.quotes['GBPUSD=X']?.price) state.fx.GBP_USD = state.quotes['GBPUSD=X'].price;
 
-    state.meta.generatedAt = payload.generatedAt || new Date().toISOString();
-    state.meta.sourceLabel = label;
+    if (incomingGenMs >= newestTs) {
+      state.meta.generatedAt = payload.generatedAt || new Date().toISOString();
+      state.meta.sourceLabel = label;
+    }
 
     saveJSON(STORAGE_KEYS.cache, {
       quotes: state.quotes,
@@ -1076,7 +1085,7 @@
       generatedAt: state.meta.generatedAt
     });
 
-    renderHeaderStatus(statusType, label);
+    renderHeaderStatus(statusType, state.meta.sourceLabel || label);
     renderAll();
   }
 
@@ -2087,25 +2096,30 @@
     applyColorScheme();
     updateMarketStatusPills();
 
-    // 先渲染本機快取讓手機開啟瞬間不空白
+    // 先渲染本機快取讓手機開啟瞬間不空白；若快取超過 5 分鐘則標記為過期，確保立刻重抓最新價
     const cached = loadJSON(STORAGE_KEYS.cache, null);
     if (cached && cached.quotes) {
-      state.quotes = cached.quotes;
+      const cacheAgeMs = cached.generatedAt ? (Date.now() - new Date(cached.generatedAt).getTime()) : Infinity;
+      const isStale = cacheAgeMs > 5 * 60 * 1000;
+      const hydrated = {};
+      for (const [sym, q] of Object.entries(cached.quotes)) {
+        hydrated[sym] = { ...q, fromStaleCache: isStale };
+      }
+      state.quotes = hydrated;
       state.fx = cached.fx || state.fx;
       state.meta.generatedAt = cached.generatedAt;
-      renderHeaderStatus('cloud', '顯示快取，同步最新報價中...');
+      renderHeaderStatus('cloud', isStale ? '同步最新報價中...' : '即時連線中...');
       renderAll();
     }
 
     bindEvents();
     registerServiceWorker();
-    // 啟動時先免費載入一次 GitHub 雲端基準（歐股 LSE 官方價、匯率、錨點），之後每 10 分鐘靜默更新基準
-    fetchFromGitHubJson()
-      .catch(() => {})
-      .finally(() => {
-        refreshQuotes(false);
-        connectFinnhubWs();
-      });
+    // 三路完全並行啟動：不互相等待，誰先回傳就立刻顯示最新價
+    connectFinnhubWs();
+    refreshQuotes(false);
+    if (state.settings.provider === 'gas') {
+      fetchFromGitHubJson().catch(() => {});
+    }
     scheduleAutoRefresh();
     setInterval(() => {
       if (!document.hidden) fetchFromGitHubJson().catch(() => {});
